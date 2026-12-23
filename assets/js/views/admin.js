@@ -3,11 +3,10 @@
 import { S, toDate, ts, launchAt } from "../state.js";
 import { $, $$, esc, ask, toast } from "../ui.js";
 import { dayKey, addDays, midnightOf, fmtKey, fmtLong, monthKey } from "../time.js";
-import { DEFAULT_LAUNCH, TZ, RECORDINGS } from "../config.js";
+import { DEFAULT_LAUNCH, TZ } from "../config.js";
 import { hintDays } from "../teaser.js";
 import { paintSuggestions } from "../suggestions.js";
 import { mountDailySongs, paintDailySongs } from "./dailysongs.js";
-import { mountRecordings } from "./recordings.js";
 import { db, doc, collection, getDoc, getDocs, setDoc, updateDoc, deleteDoc, writeBatch, query, orderBy, documentId, serverTimestamp } from "../fb.js";
 
 let root;
@@ -76,13 +75,8 @@ function render() {
     </section>
 
     <section class="card admin-card">
-      <h2 class="section-title">Daily songs</h2>
+      <h2 class="section-title">Our songs</h2>
       <div id="a-songs"></div>
-    </section>
-
-    <section class="card admin-card" ${RECORDINGS ? "" : "hidden"}>
-      <h2 class="section-title">My recordings</h2>
-      <div id="a-recs"></div>
     </section>
 
     <section class="card admin-card">
@@ -125,7 +119,6 @@ function render() {
   $("#a-unlock", root).onclick = toggleUnlock;
   paintSuggestions($("#a-suggest", root));
   mountDailySongs($("#a-songs", root));
-  if (RECORDINGS) mountRecordings($("#a-recs", root), { changed: paintDailySongs });
   setupLines();
   setupSideB();
   setupHints();

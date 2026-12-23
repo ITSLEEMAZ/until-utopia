@@ -110,7 +110,7 @@ export function ask(question, { yes = "Yes", no = "Not now", detail = "" } = {})
     let answered = false;
     const s = openSheet(
       `<h3 class="sheet-title">${esc(question)}</h3>
-       ${detail ? `<p class="muted">${esc(detail)}</p>` : ""}
+       ${[detail].flat().filter(Boolean).map((d) => `<p class="muted">${esc(d)}</p>`).join("")}
        <div class="row-actions">
          <button class="btn btn-quiet" data-no>${esc(no)}</button>
          <button class="btn btn-primary" data-yes>${esc(yes)}</button>

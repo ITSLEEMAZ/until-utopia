@@ -2263,19 +2263,6 @@ body.has-player .toast {
   width: 40px;
   height: 40px;
 }
-.pick-row[role="switch"] {
-  min-height: 56px;
-}
-.pick-row[role="switch"] span {
-  flex: 1;
-}
-.pick-row[aria-checked="false"] > :not(.toggle) {
-  opacity: 0.5;
-}
-[data-theme="paper"] .pick-row[aria-checked="false"] > span:not(.toggle) {
-  color: var(--muted);
-  opacity: 1;
-}
 .mini-title {
   margin: 24px 0 6px;
   font-weight: 500;
@@ -2520,6 +2507,66 @@ body.has-sheet.has-player .sheet {
 }
 .rv-why .link {
   min-height: 32px;
+}
+/* One row: the song opens, the switch switches. */
+.os-row {
+  display: flex;
+  align-items: center;
+  border-bottom: 1px solid var(--line);
+}
+.os-row:last-child {
+  border-bottom: 0;
+}
+.os-row .pick-row {
+  flex: 1;
+  min-width: 0;
+  min-height: 56px;
+  border: 0;
+  color: inherit;
+}
+.pick-row .rec-mark {
+  display: inline-block;
+}
+#ds-msg:empty {
+  display: none;
+}
+.os-list {
+  max-height: 60svh;
+}
+.os-switch {
+  flex: none;
+  display: grid;
+  place-items: center;
+  align-self: stretch;
+  width: 68px;
+  min-height: 48px;
+  border: 0;
+  background: none;
+}
+.os-back {
+  flex: none;
+  min-height: 44px;
+  padding: 0 10px;
+}
+.os-tick {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  border: 1px solid var(--muted);
+  border-radius: 3px;
+  display: grid;
+  place-items: center;
+}
+[aria-checked="true"] > .os-tick::after {
+  content: "✓";
+  font: 700 15px/1 "DM Sans", system-ui, sans-serif;
+  color: var(--accent-text);
+}
+#ds-list .none {
+  border-bottom: 1px solid var(--line);
+}
+#ds-list .none:last-child {
+  border-bottom: 0;
 }
 .day-more {
   border-bottom: 0;

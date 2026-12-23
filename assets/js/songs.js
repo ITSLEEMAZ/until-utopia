@@ -4,9 +4,61 @@ import { $, $$, esc, openSheet } from "./ui.js";
 import { RECORDINGS } from "./config.js";
 import { S } from "./state.js";
 import { songKey } from "./player.js";
+import { okCover } from "./picture.js";
+import { dayKey } from "./time.js";
+import { removedIds, recKey } from "./daily.js";
 
 /* Who added each song (one was added by both). */
 const addedBy = (id, who) => PLAYLIST.some((s) => s.id === id && s.by === who);
+
+/** The playlist (without what Maz took out) and his recordings as one list, newest first:
+    { key, id | rec, title, artist, cover, by: ["N","M"] | ["R"], fits(filter, words) }. */
+export function ourSongs(recs = [], { removed = false } = {}) {
+  const gone = removedIds();
+  const entry = (e, words) => ({ ...e, fits: (by, q) => (!by || e.by.includes(by)) && words.toLowerCase().includes(q.trim().toLowerCase()) });
+  const list = UNIQUE.filter((s) => gone.has(s.id) === removed)
+    .reverse()
+    .map((s) => entry({ ...toSong(s), key: s.id, date: s.date, by: ["N", "M"].filter((k) => addedBy(s.id, k)) }, `${s.title} ${s.artist}`));
+  const out = [];
+  for (const r of recs) {
+    const date = r.createdAt ? dayKey(r.createdAt.toDate()) : "9";
+    while (list.length && list[0].date > date) out.push(list.shift());
+    const { title, artist = "", cover } = r.song;
+    out.push(entry({ key: recKey(r.id), rec: r.id, note: r.name || "", title, artist, cover: okCover(cover), date, by: ["R"] }, `${title} ${artist} ${r.name || ""}`));
+  }
+  return [...out, ...list];
+}
+
+/** Only he sees these: the mark, and his own name for that take. */
+export const recMark = (s) => (s.rec ? ` <span class="rec-mark">recording</span>${s.note ? ` <bdi>${esc(s.note)}</bdi>` : ""}` : "");
+
+export const coverHtml = (s) => (s.cover ? `<img src="${esc(s.cover)}" alt="" width="40" height="40" loading="lazy" />` : `<span class="cover-blank" aria-hidden="true">♪</span>`);
+
+/** All, added by one of them, and (for Maz, where they're offered) his recordings. */
+export const songFilters = ({ recordings = false } = {}) => `
+  <div class="chips chips-small" role="radiogroup" aria-label="Show">
+    ${[
+      ["", "All"],
+      ["N", `Added by ${S.p.isNena ? "you" : S.p.htmlOf(S.p.nenaUid)}`],
+      ["M", `Added by ${S.p.isMaz ? "you" : S.p.htmlOf(S.p.mazUid)}`],
+      recordings && ["R", "My recordings"],
+    ]
+      .filter(Boolean)
+      .map(([k, t]) => `<button type="button" class="chip${k ? "" : " on"}" role="radio" aria-checked="${!k}" data-by="${k}">${t}</button>`)
+      .join("")}
+  </div>`;
+export function filterSongs(el, chosen) {
+  $$("[data-by]", el).forEach(
+    (b) =>
+      (b.onclick = () => {
+        $$("[data-by]", el).forEach((x) => {
+          x.classList.toggle("on", x === b);
+          x.setAttribute("aria-checked", x === b);
+        });
+        chosen(b.dataset.by);
+      }),
+  );
+}
 
 export function trackIdFrom(text) {
   const t = String(text || "").trim();
@@ -54,26 +106,18 @@ export function queueCard(queue, label, opts = {}) {
 }
 
 /** Sheet: search the playlist or paste a Spotify link. Resolves a song or null.
-    `recordings` (Maz only): "parts" for letters, "whole" for a date. */
+    `recordings` (Maz only) puts his among them: "parts" for letters, "whole" for a date. */
 export function pickSong({ title = "Add a song", recordings = "" } = {}) {
+  const mine = !!(RECORDINGS && recordings && S.p.isMaz);
   return new Promise((resolve) => {
     let done = false;
     const sheet = openSheet(
       `<h3 class="sheet-title">${esc(title)}</h3>
-       ${RECORDINGS && recordings && S.p.isMaz ? `<button class="btn btn-quiet btn-block" id="song-recs">My recordings</button>` : ""}
        <label class="field">
-         <span>Search our playlist</span>
+         <span>Search our ${mine ? "songs" : "playlist"}</span>
          <input type="search" id="song-q" autocomplete="off" placeholder="title or artist" />
        </label>
-       <div class="chips chips-small" role="radiogroup" aria-label="Show">
-         ${[
-           ["", "All"],
-           ["N", `Added by ${S.p.isNena ? "you" : S.p.htmlOf(S.p.nenaUid)}`],
-           ["M", `Added by ${S.p.isMaz ? "you" : S.p.htmlOf(S.p.mazUid)}`],
-         ]
-           .map(([k, t]) => `<button type="button" class="chip${k ? "" : " on"}" role="radio" aria-checked="${!k}" data-by="${k}">${t}</button>`)
-           .join("")}
-       </div>
+       ${songFilters({ recordings: mine })}
        <div class="song-results" id="song-results"></div>
        <div class="or"><span>or paste a Spotify link</span></div>
        <label class="field">
@@ -96,47 +140,49 @@ export function pickSong({ title = "Add a song", recordings = "" } = {}) {
       resolve(song);
     };
 
-    const recs = $("#song-recs", el);
-    if (recs)
-      recs.onclick = async () => {
-        const { chooseRecording } = await import("./views/recordings.js");
-        const song = await chooseRecording({ parts: recordings === "parts" });
-        if (song) finish(song);
-      };
-
     let by = "";
+    let recs = [];
+    let theirs = null; // views/recordings.js, only for him
+    let looking = mine;
     const render = () => {
-      const n = $("#song-q", el).value.trim().toLowerCase();
-      const list = UNIQUE.filter((s) => (!by || addedBy(s.id, by)) && (s.title + " " + s.artist).toLowerCase().includes(n)).reverse();
-      results.innerHTML = list.length
-        ? list
-            .map(
-              (s) => `<button class="pick-row" data-id="${s.id}">
-                <img src="${esc(s.cover)}" alt="" width="40" height="40" loading="lazy" />
-                <span><b>${esc(s.title)}</b><small>${esc(s.artist)}</small></span>
-              </button>`,
-            )
-            .join("")
-        : `<p class="muted small none">Nothing by that name ${by ? "here" : "in our playlist"}.</p>`;
+      const list = ourSongs(recs).filter((s) => s.fits(by, $("#song-q", el).value));
+      results.innerHTML = looking
+        ? `<p class="muted small none">looking…</p>`
+        : list.length
+          ? list.map((s) => `<button class="pick-row" data-key="${esc(s.key)}">${coverHtml(s)}<span><b>${esc(s.title)}</b><small>${esc(s.artist)}${recMark(s)}</small></span></button>`).join("")
+          : `<p class="muted small none">Nothing by that name ${by || mine ? "here" : "in our playlist"}.</p>`;
       results.scrollTop = 0;
     };
+    if (mine) {
+      const show = () => {
+        looking = false;
+        if (el.isConnected) render();
+      };
+      const slow = setTimeout(show, 4000); // the playlist doesn't wait longer than this
+      import("./views/recordings.js")
+        .then(async (m) => {
+          theirs = m;
+          recs = m.recordings() || (await m.loadList());
+        })
+        .catch((e) => console.warn("recordings", e))
+        .then(() => {
+          clearTimeout(slow);
+          show();
+        });
+    }
     render();
     $("#song-q", el).addEventListener("input", render);
-    $$("[data-by]", el).forEach(
-      (b) =>
-        (b.onclick = () => {
-          by = b.dataset.by;
-          $$("[data-by]", el).forEach((x) => {
-            x.classList.toggle("on", x === b);
-            x.setAttribute("aria-checked", x === b);
-          });
-          render();
-        }),
-    );
-    results.addEventListener("click", (e) => {
+    filterSongs(el, (k) => {
+      by = k;
+      render();
+    });
+    results.addEventListener("click", async (e) => {
       const b = e.target.closest(".pick-row");
-      if (!b) return;
-      finish(toSong(UNIQUE.find((s) => s.id === b.dataset.id)));
+      const s = b && ourSongs(recs).find((x) => x.key === b.dataset.key);
+      if (!s) return;
+      if (!s.rec) return finish(toSong(s));
+      const song = await theirs.useRecording(recs.find((r) => r.id === s.rec), { parts: recordings === "parts" });
+      if (song) finish(song);
     });
 
     let linkSong = null;

@@ -48,9 +48,11 @@ export function forLetter(song) {
 }
 
 /** The song of a recording, or null when it's locked or gone (she can't tell which). Throws offline. */
-async function loadSong(id) {
+async function loadSong(id, daily = false) {
   try {
     const snap = await readOpened(doc(db, "recordings", id));
+    // Maz may read a locked one too. As a day's song it must be open, or the two would hear different songs.
+    if (daily && snap.exists() && !(snap.data().availableAt && snap.data().availableAt.toMillis() <= Date.now())) return null;
     return snap.exists() && snap.data().ready ? asSong(id, snap.data()) : null;
   } catch (e) {
     if (isDenied(e)) return null;
@@ -87,7 +89,7 @@ async function askFor(id) {
   };
   const slow = setTimeout(() => settle(null), 5000);
   try {
-    const song = await loadSong(id);
+    const song = await loadSong(id, true);
     settle(song);
     // Right after midnight a phone clock that runs fast asks too early: ask again.
     if (!song && Date.now() - midnightOf(dayKey()) < 15 * 6e4) setTimeout(() => S.user === user && !known.get(id) && askFor(id), 20000);
@@ -227,6 +229,7 @@ export function forgetRecordings() {
 
 export const letterUse = (id) => "letter_" + id;
 export const dayUse = (day) => "day_" + day;
+export const LIST_USE = "list"; // its turn among the daily songs
 
 const NOW = serverTimestamp;
 const isTime = (v) => !!(v && v.toMillis);
@@ -272,19 +275,19 @@ export async function editRecording(id, { name, song }) {
   emit("song");
 }
 
+/** Inside a transaction, after its reads: a recording and everything of it. */
+export function wipe(tx, id, pieces) {
+  for (let n = 0; n < pieces; n++) tx.delete(doc(db, "recordings", id, "pieces", String(n)));
+  tx.delete(doc(db, "recordings", id));
+  tx.delete(doc(db, "recordingNotes", id));
+}
+/** Takes it out of the daily songs and the dates as well. */
 export async function deleteRecording(id) {
-  await runTransaction(db, async (tx) => {
-    const main = doc(db, "settings", "main");
-    const rec = await tx.get(doc(db, "recordings", id));
-    const st = await tx.get(main);
-    const daily = st.exists() && st.data().dailySongs;
-    if (daily && Object.values(daily.dates || {}).some((s) => s.rec === id)) {
-      const dates = Object.fromEntries(Object.entries(daily.dates).filter(([, s]) => s.rec !== id));
-      tx.set(main, { dailySongs: { ...daily, dates } }, { mergeFields: ["dailySongs"] });
-    }
-    for (let n = 0; n < (rec.exists() ? rec.data().pieces : 0); n++) tx.delete(doc(db, "recordings", id, "pieces", String(n)));
-    tx.delete(doc(db, "recordings", id));
-    tx.delete(doc(db, "recordingNotes", id));
+  const { saveDaily } = await import("./dailysave.js");
+  await saveDaily((d) => d, {
+    drop: id,
+    first: (tx) => tx.get(doc(db, "recordings", id)),
+    last: (tx, rec) => wipe(tx, id, rec.exists() ? rec.data().pieces : 0),
   });
   known.delete(id);
   const f = files.get(id);

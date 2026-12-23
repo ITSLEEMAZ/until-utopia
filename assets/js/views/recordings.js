@@ -1,10 +1,12 @@
-/* "My recordings": Maz's list in the admin sheet, adding one, and choosing one
-   (all of it, or a part) for a letter or a date. Nena's app never loads this file. */
+/* Maz's recordings: adding, changing and deleting them, and choosing one (all of it, or a part).
+   The list itself is in "Our songs" (dailysongs.js). */
 import { S } from "../state.js";
 import { $, $$, esc, ask, toast, openSheet, isDenied } from "../ui.js";
 import { okCover, mountPicture, squarePicture, COVER } from "../picture.js";
 import { dayKey, fmtKey } from "../time.js";
-import { pickSong, songRow } from "../songs.js";
+import { pickSong, songRow, coverHtml } from "../songs.js";
+import { RECORDINGS } from "../config.js";
+import { nextTurn, recKey } from "../daily.js";
 import { close as closePlayer, playRange, cue } from "../player.js";
 import {
   listRecordings,
@@ -30,53 +32,40 @@ let onList = () => {};
 /** What the other admin sections need: id → recording. */
 export const recordingsById = () => new Map((list || []).map((r) => [r.id, r]));
 
+let locked = false; // the new rules aren't published yet
+/** His recordings, newest first, or null before they've been read once. */
+export const recordings = () => list;
+/** What to say in place of them, or (`space`) how much room they take. */
+export function recsNote(which = "") {
+  if (which === "space") return `${fmtSize((list || []).reduce((a, r) => a + r.size, 0))} used, of about 1 GB`;
+  if (!RECORDINGS) return "";
+  return locked ? "Recordings aren't ready yet: the new firestore.rules need publishing first." : list === null ? "looking for your recordings…" : "";
+}
+
 export async function loadList() {
   try {
     list = await listRecordings();
+    locked = false;
   } catch (e) {
     console.warn("recordings", e);
     if (!list) list = [];
-    if (isDenied(e)) {
-      const el = box && $("#rc-list", box);
-      if (el) el.innerHTML = `<p class="muted small">Not ready yet: the new firestore.rules need publishing first.</p>`;
-      return list;
-    }
+    locked = isDenied(e);
   }
-  paint();
   onList();
   return list;
 }
 
-const cover = (s) => (okCover(s.cover) ? `<img src="${esc(s.cover)}" alt="" width="40" height="40" loading="lazy" />` : `<span class="cover-blank" aria-hidden="true">♪</span>`);
-const row = (r) => `<button class="pick-row" data-rec="${esc(r.id)}">${cover(r.song)}<span><b>${esc(r.song.title)}</b><small>${r.name ? `<bdi>${esc(r.name)}</bdi> · ` : ""}${fmtTime(r.duration)}</small></span></button>`;
+const cover = (s) => coverHtml({ cover: okCover(s.cover) });
 
-/* ---------------- the section ---------------- */
+/* ---------------- the top of "Our songs": adding, and what's on its way ---------------- */
 
-export function mountRecordings(el, { changed = () => {} } = {}) {
+export function mountUploads(el, { changed = () => {} } = {}) {
   box = el;
   onList = changed;
-  el.innerHTML = `
-    <p class="muted small">${S.p.otherHtml} never sees this list. A recording stays locked until a letter or a day that uses it opens.</p>
-    <button class="btn btn-primary" id="rc-add">Add recordings</button>
-    <div id="rc-up" class="rc-up" hidden></div>
-    <div class="song-results" id="rc-list"></div>
-    <p class="muted small" id="rc-space"></p>`;
+  el.innerHTML = `<button class="btn btn-primary" id="rc-add">Add recordings</button><div id="rc-up" class="rc-up" hidden></div>`;
   $("#rc-add", el).onclick = addSheet;
-  $("#rc-list", el).addEventListener("click", (e) => {
-    const b = e.target.closest("[data-rec]");
-    const r = b && list.find((x) => x.id === b.dataset.rec);
-    if (r) editSheet(r);
-  });
-  paint();
   paintUpload();
   loadList();
-}
-
-function paint() {
-  const el = box && $("#rc-list", box);
-  if (!el) return;
-  el.innerHTML = list === null ? `<p class="muted small none">looking…</p>` : list.length ? list.map(row).join("") : `<p class="muted small none">Nothing here yet.</p>`;
-  $("#rc-space", box).textContent = list && list.length ? `${fmtSize(list.reduce((a, r) => a + r.size, 0))} used, of about 1 GB` : "";
 }
 
 /* What's on its way, or still waiting for him. */
@@ -492,7 +481,7 @@ async function saveItems(items) {
   const one = items.length === 1;
   toast(
     run.cancelled ? (saved ? `Cancelled. ${recs(saved)} saved.` : "Cancelled. Nothing was kept.")
-    : saved === items.length ? (one ? "Saved" : `${recs(saved)} saved`)
+    : saved === items.length ? (one ? "Saved. It's off, so it won't come up by itself." : `${recs(saved)} saved. They're off, so they won't come up by themselves.`)
     : one || !saved ? `${why} Nothing was saved; try again from the list.`
     : `${saved} of ${items.length} saved. ${failed && saved + failed < items.length ? why + " " : ""}The rest are still in the list.`,
   );
@@ -501,6 +490,25 @@ async function saveItems(items) {
 }
 
 /* ---------------- changing, deleting ---------------- */
+
+/** Its next turn among the daily songs, or "". */
+const turnOf = (r) => nextTurn(recKey(r.id));
+
+/** What goes on without it, for the question before deleting. "" when nothing uses it. */
+export function lossOf(r) {
+  const used = usedBy(r);
+  const letters = used.filter((u) => u.startsWith("the letter")).length;
+  const days = used.length - letters;
+  const turn = turnOf(r);
+  return [
+    used.length && `It's used in ${used.join(", ")}.`,
+    letters && (letters > 1 ? "The letters stay, without the song." : "The letter stays, without the song."),
+    days && (days > 1 ? "Those days go on without it." : "That day goes on without it."),
+    turn && (turn === dayKey() ? "It's today's song: another one takes its place." : "It won't come up by itself any more."),
+  ]
+    .filter(Boolean)
+    .join(" ");
+}
 
 function usedBy(r) {
   const today = dayKey();
@@ -513,12 +521,13 @@ function usedBy(r) {
   return out;
 }
 
-function editSheet(r) {
+export function editSheet(r) {
   const used = usedBy(r);
+  const turn = turnOf(r);
   const sheet = openSheet(
     `<h3 class="sheet-title">Change a recording</h3>
      ${songRow(recordingSong(r))}
-     <p class="muted small">${fmtTime(r.duration)} · ${fmtSize(r.size)}${used.length ? ` · used in ${esc(used.join(", "))}` : " · not used yet"}</p>
+     <p class="muted small">${fmtTime(r.duration)} · ${fmtSize(r.size)}${used.length ? ` · used in ${esc(used.join(", "))}` : turn ? "" : " · not used yet"}${turn ? ` · ${turn === dayKey() ? "today's song" : `comes up by itself on ${esc(fmtKey(turn))}`}` : ""}</p>
      ${detailsHtml}
      <label class="field"><span>A name for you <span class="muted">(only you see it)</span></span><input id="rc-name" maxlength="80" autocomplete="off" value="${esc(r.name)}" /></label>
      <div class="row-actions"><button class="btn btn-quiet" id="rc-del">Delete</button><button class="btn btn-primary" id="rc-save">Save</button></div>`,
@@ -543,12 +552,7 @@ function editSheet(r) {
   };
   $("#rc-save", el).onclick = () => run(() => editRecording(r.id, { name: $("#rc-name", el).value.trim(), song: details() }), "Saved");
   $("#rc-del", el).onclick = async () => {
-    const letters = used.filter((u) => u.startsWith("the letter")).length;
-    const days = used.length - letters;
-    const after = [letters && (letters > 1 ? "The letters stay, without the song." : "The letter stays, without the song."), days && (days > 1 ? "Those days go on without it." : "That day goes on without it.")].filter(Boolean).join(" ");
-    const detail = used.length
-      ? `It's used in ${used.join(", ")}. ${after} This can't be undone.`
-      : "Nothing uses it. This can't be undone.";
+    const detail = `${lossOf(r) || "Nothing uses it."} This can't be undone.`;
     if (!(await ask("Delete this recording?", { yes: "Delete it", detail }))) return;
     closePlayer();
     run(() => deleteRecording(r.id), "Deleted");
@@ -557,28 +561,8 @@ function editSheet(r) {
 
 /* ---------------- choosing one ---------------- */
 
-/** Resolves a song with `rec` (and `start`, `end` for a part), or null. */
-export function chooseRecording({ parts = false } = {}) {
-  return new Promise((resolve) => {
-    let picked = null;
-    const sheet = openSheet(`<h3 class="sheet-title">My recordings</h3><div class="song-results" id="cr-list"><p class="muted small none">looking…</p></div>`, {
-      label: "My recordings",
-      onClose: () => resolve(picked),
-    });
-    loadList().then((all) => {
-      const el = $("#cr-list", sheet.el);
-      el.innerHTML = all.length ? all.map(row).join("") : `<p class="muted small none">Nothing here yet. Add one in the admin sheet, under My recordings.</p>`;
-      $$("[data-rec]", el).forEach(
-        (b) =>
-          (b.onclick = async () => {
-            const r = all.find((x) => x.id === b.dataset.rec);
-            picked = parts ? await choosePart(r) : recordingSong(r);
-            if (picked) sheet.close();
-          }),
-      );
-    });
-  });
-}
+/** As a song: all of it, or (for letters) a part of it. Null when he changes his mind. */
+export const useRecording = async (r, { parts = false } = {}) => (r ? (parts ? choosePart(r) : recordingSong(r)) : null);
 
 const MIN = 1;
 

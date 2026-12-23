@@ -16,8 +16,8 @@ export const toEmail = (u) => u.trim().toLowerCase() + "@" + DOMAIN;
 // User UIDs from Firebase → Authentication → Users.
 // (Same two values go into firestore.rules.)
 export const UIDS = {
-  maz: "zZH4SgNcroX5UtNXr19dKEYfvTy2",
-  nena: "VDpEXej1RqOxtYuCRYiHTD7zmoC3",
+  maz: "VDpEXej1RqOxtYuCRYiHTD7zmoC3",
+  nena: "zZH4SgNcroX5UtNXr19dKEYfvTy2",
 };
 
 // Test accounts used only with the local emulators (?emu on localhost).

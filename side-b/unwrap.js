@@ -18,7 +18,7 @@ export async function unwrap(gate, { age, name }) {
   gate.innerHTML = `
     <div class="lock-inner wish">
       <p class="eyebrow">happy birthday</p>
-      <h1 class="wish-title">Make a wish, ${esc(name)}</h1>
+      <h1 class="wish-title">Make a wish, <bdi>${esc(name)}</bdi></h1>
       <div class="cake">
         <div class="candles">
           ${marks.map((m) => `<button class="candle${m ? " candle--num" : ""}" aria-label="Blow out a candle"><i class="flame" aria-hidden="true"></i><i class="smoke" aria-hidden="true"></i><span>${m}</span></button>`).join("")}

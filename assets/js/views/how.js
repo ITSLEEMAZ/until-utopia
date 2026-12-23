@@ -3,6 +3,7 @@ import { S } from "../state.js";
 import { $, esc, openSheet } from "../ui.js";
 
 const lines = () => [
+  "To write a letter, open Letters, then “From you”.",
   "Letters don't need an answer. If one stays with you, press a stamp on it.",
   "A star means “thinking of you”. One tap is enough.",
   `The song of the day is ${S.p.isNena ? "yours" : S.p.other + "'s"} to pick.`,

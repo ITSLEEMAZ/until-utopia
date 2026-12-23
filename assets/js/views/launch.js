@@ -11,7 +11,6 @@ import { lineSheet } from "../herlines.js";
 import { db, doc, getDoc } from "../fb.js";
 import { doorHour, openDoor } from "../door.js";
 import { sealHtml } from "../seals.js";
-import { NAMES } from "../config.js";
 import { canInstall, insideOtherApp } from "../device.js";
 import { canAsk, notificationsSheet, pushReady } from "../push.js";
 
@@ -74,8 +73,8 @@ export function mountCountdown(el, { onOpen, settings, back, backLabel = "back t
       ${back && door ? "" : `<section class="wait" aria-labelledby="wait-title">
         <p class="meta" id="wait-title">while you wait</p>
         <button class="wait-row" id="w-song"><span aria-hidden="true">♪</span><span id="w-song-text">pick the song it opens with</span></button>
-        <button class="wait-row" id="w-star"><span class="gold" aria-hidden="true">✦</span><span>send ${esc(NAMES.maz)} a star<small class="met" id="w-met" aria-live="polite"></small></span></button>
-        <button class="wait-row" id="w-line"><span aria-hidden="true">✎&#xFE0E;</span><span>leave ${esc(NAMES.maz)} a line for the first night</span></button>
+        <button class="wait-row" id="w-star"><span class="gold" aria-hidden="true">✦</span><span>send ${S.p.htmlOf(S.p.mazUid)} a star<small class="met" id="w-met" aria-live="polite"></small></span></button>
+        <button class="wait-row" id="w-line"><span aria-hidden="true">✎&#xFE0E;</span><span>leave ${S.p.htmlOf(S.p.mazUid)} a line for the first night</span></button>
       </section>`}
       <div class="launch-links">
         <a class="link" href="archive/2025/">play Side A</a>
@@ -217,7 +216,7 @@ function mountWait(el, previewing) {
   const paintSong = (song) => {
     const box = $("#w-song-text", el);
     if (!box) return; // the countdown is gone
-    box.innerHTML = song ? `it opens with <b>${esc(song.title)}</b> <u>change</u>` : "pick the song it opens with";
+    box.innerHTML = song ? `it opens with <b><bdi>${esc(song.title)}</bdi></b> <u>change</u>` : "pick the song it opens with";
   };
   const loadSong = async () => {
     const k = dayKey(launchAt());
@@ -237,7 +236,7 @@ function mountWait(el, previewing) {
 
   if (previewing) {
     // Maz is only looking: these are hers to do.
-    for (const b of $$(".wait-row", el)) b.onclick = () => toast(`Only ${NAMES.nena} can do this one`);
+    for (const b of $$(".wait-row", el)) b.onclick = () => toast(`Only ${S.p.other} can do this one`);
   } else {
     songBtn.onclick = async () => {
       const song = await pickSong({ title: "The song it opens with" });
@@ -256,7 +255,7 @@ function mountWait(el, previewing) {
       if (!reduceMotion()) starBtn.classList.add("pop");
       try {
         await addStar(1);
-        toast(`A star for ${NAMES.maz}`);
+        toast(`A star for ${S.p.other}`);
       } catch {
         toast("The star didn't go through. Try again.");
       }
@@ -275,7 +274,7 @@ export function mountOpening(el, { onDone }) {
   el.innerHTML = `
     <div class="center-stack opening">
       <p class="eyebrow">Side C · ${esc(dayKey(launchAt()).slice(0, 4))}</p>
-      <h1 class="title">${newYear ? `Happy new year, ${esc(NAMES.nena)}` : `It's open, ${esc(NAMES.nena)}`}</h1>
+      <h1 class="title">${newYear ? `Happy new year, ${S.p.htmlOf(S.p.nenaUid)}` : `It's open, ${S.p.htmlOf(S.p.nenaUid)}`}</h1>
       <p class="muted">A mailbox, for the two of you.</p>
       <div class="envelope envelope-lg">
         <svg class="flap" viewBox="0 0 300 200" preserveAspectRatio="none" aria-hidden="true"><path d="M0 0 L150 124 L300 0" /></svg>

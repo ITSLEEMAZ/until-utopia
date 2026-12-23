@@ -1,7 +1,7 @@
 /* Songs: Spotify links, song rows, and the song picker. (Which song a day gets: daily.js.) */
 import { PLAYLIST, UNIQUE, toSong } from "./playlist.js";
 import { $, $$, esc, openSheet } from "./ui.js";
-import { NAMES, RECORDINGS } from "./config.js";
+import { RECORDINGS } from "./config.js";
 import { S } from "./state.js";
 import { songKey } from "./player.js";
 
@@ -37,7 +37,7 @@ export function songRow(song, { label = "", cls = "", mark = "", next = null, wo
       <span class="song-meta">
         ${label || word ? `<span class="meta">${word ? `<i>${esc(word)}</i>` : ""}${esc(label)}</span>` : ""}
         <span class="song-title">${esc(song.title)}</span>
-        ${song.artist || song.rec ? `<span class="song-artist"><span>${esc(song.artist)}</span>${song.rec ? ` <span class="rec-mark">recording</span>` : ""}</span>` : ""}
+        ${song.artist ? `<span class="song-artist">${esc(song.artist)}</span>` : ""}
       </span>
       ${mark}
       <span class="play" aria-hidden="true">▶</span>
@@ -68,10 +68,10 @@ export function pickSong({ title = "Add a song", recordings = "" } = {}) {
        <div class="chips chips-small" role="radiogroup" aria-label="Show">
          ${[
            ["", "All"],
-           ["N", `Added by ${S.p.isNena ? "you" : NAMES.nena}`],
-           ["M", `Added by ${S.p.isMaz ? "you" : NAMES.maz}`],
+           ["N", `Added by ${S.p.isNena ? "you" : S.p.htmlOf(S.p.nenaUid)}`],
+           ["M", `Added by ${S.p.isMaz ? "you" : S.p.htmlOf(S.p.mazUid)}`],
          ]
-           .map(([k, t]) => `<button type="button" class="chip${k ? "" : " on"}" role="radio" aria-checked="${!k}" data-by="${k}">${esc(t)}</button>`)
+           .map(([k, t]) => `<button type="button" class="chip${k ? "" : " on"}" role="radio" aria-checked="${!k}" data-by="${k}">${t}</button>`)
            .join("")}
        </div>
        <div class="song-results" id="song-results"></div>

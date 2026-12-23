@@ -4,7 +4,6 @@ import { S } from "../state.js";
 import { $, $$, esc, ask, toast } from "../ui.js";
 import { UNIQUE } from "../playlist.js";
 import { dayKey, addDays, fmtKey, midnightOf } from "../time.js";
-import { NAMES } from "../config.js";
 import { pickSong } from "../songs.js";
 import { listSongOn, setSongOn, onIds, withSwitches, withDate } from "../daily.js";
 import { readUses, writeUses, dayUse } from "../recordings.js";
@@ -74,7 +73,7 @@ export function mountDailySongs(el) {
     </div>
 
     <h3 class="mini-title">A song for a date</h3>
-    <p class="muted small">If ${esc(NAMES.nena)} picks one for that day too, both play: each of you hears the other's first.</p>
+    <p class="muted small">If ${S.p.otherHtml} picks one for that day too, both play: each of you hears the other's first.</p>
     <label class="field"><span>Date</span><input type="date" id="ds-date" /></label>
     <button class="btn btn-quiet" id="ds-pick">Choose the song</button>
     <div id="ds-dates"></div>
@@ -184,7 +183,7 @@ function paintAhead() {
     const set = setSongOn(day, daily);
     // In the order he hears them.
     const hers = !i && S.today === day && S.songOfDay && S.songOfDay.song;
-    const rows = [hers && [hers, `${NAMES.nena}'s pick`], set && [named(set), "set by you"]].filter(Boolean);
+    const rows = [hers && [hers, `${S.p.other}'s pick`], set && [named(set), "set by you"]].filter(Boolean);
     if (!rows.length) rows.push([listSongOn(day, daily), "from the list"]);
     rows.forEach(([s, from], k) => {
       html += `<div class="day-row${rows.length > 1 && !k ? " day-more" : ""}"><small>${k ? "" : i ? esc(fmtKey(day)) : "today"}</small>${lines(s)}<small class="from">${esc(from)}</small></div>`;

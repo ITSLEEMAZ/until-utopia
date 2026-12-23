@@ -1,19 +1,19 @@
 /* Network-first service worker: always tries the network so updates reach her,
    falls back to the last copy when offline. Firebase traffic is never touched. */
-const CACHE = "b2b-v20";
+const CACHE = "b2b-v22";
 /* Everything the app needs to open without a connection, saved right at the start.
    A new file in assets/js goes in this list too. */
 const MODULES = `
-  config daily device door fb firebase-config firstnight herlines news player playlist push recordings seals
-  sky songs state suggestions teaser theme time ui views/admin views/dailysongs views/home views/how
+  config daily device door fb firebase-config firstnight herlines names news picture player playlist push recordings seals
+  sky songs state suggestions tags teaser theme time ui views/admin views/dailysongs views/home views/how
   views/launch views/letters views/meanwhile views/recordings views/records views/someday`;
 const SHELL = [
   "./",
   "./index.html",
   "./manifest.webmanifest",
   "./assets/icons/icon-192.png",
-  "./assets/css/app.css?v=20",
-  "./assets/js/main.js?v=20",
+  "./assets/css/app.css?v=22",
+  "./assets/js/main.js?v=22",
   ...MODULES.trim().split(/\s+/).map((m) => `./assets/js/${m}.js`),
   ...["app", "auth", "firestore"].map((m) => `https://www.gstatic.com/firebasejs/13.5.1/firebase-${m}.js`),
 ];

@@ -3,7 +3,6 @@ import { S, addStar, totalStars, birthdayAt, birthdayOpen, launchAt, toDate, rea
 import { $, $$, esc, buzz, toast, rng, reduceMotion } from "../ui.js";
 import { until, fmtLong, fmtKey, dayKey, addDays } from "../time.js";
 import { db, doc, getDoc } from "../fb.js";
-import { NAMES } from "../config.js";
 import { loadTeaser } from "../teaser.js";
 import { starSpots, joinedDays, daySpot } from "../sky.js";
 import { herOpened } from "../herlines.js";
@@ -42,7 +41,7 @@ function bdayLine() {
 
 function list() {
   const sideCLetters = S.letters.filter((l) => toDate(l.createdAt) >= launchAt()).length;
-  const who = S.p.isNena ? "Your" : `${S.p.other}'s`;
+  const who = S.p.isNena ? "Your" : `${S.p.otherHtml}'s`;
   root.innerHTML = `
     <header class="top"><h1 class="page-title">Records</h1></header>
     <a class="record record-gold${birthdayOpen() ? " open" : ""}" href="#/birthday">
@@ -101,7 +100,7 @@ async function sideC() {
   const box = $("#lines", root);
   if (box)
     box.innerHTML = out.length
-      ? out.map(([k, t, by]) => `<p class="past-line"><small>${esc(fmtKey(k))} · from ${by === S.user.uid ? "you" : esc(S.p.other)}</small>${esc(t)}</p>`).join("")
+      ? out.map(([k, t, by]) => `<p class="past-line"><small>${esc(fmtKey(k))} · from ${by === S.user.uid ? "you" : S.p.otherHtml}</small>${esc(t)}</p>`).join("")
       : `<p class="muted small">The first one comes at midnight on ${esc(fmtKey(start))}.</p>`;
 }
 
@@ -118,8 +117,8 @@ function sky() {
       <p class="sky-hint">tap the sky to add a star</p>
     </div>
     <div class="sky-legend">
-      <span><i class="dot dot-n"></i>${S.p.isNena ? "yours" : S.p.other + "'s"}</span>
-      <span><i class="dot dot-m"></i>${S.p.isMaz ? "yours" : S.p.other + "'s"}</span>
+      <span><i class="dot dot-n"></i>${S.p.isNena ? "yours" : S.p.otherHtml + "'s"}</span>
+      <span><i class="dot dot-m"></i>${S.p.isMaz ? "yours" : S.p.otherHtml + "'s"}</span>
       <span id="sky-first" hidden><i class="dot dot-first"></i>first night</span>
       <span id="sky-total" class="meta"></span>
     </div>`;
@@ -210,7 +209,7 @@ function teaserHtml(t) {
 
 async function birthday() {
   const open = birthdayOpen();
-  const who = S.p.isNena ? "Your" : `${S.p.other}'s`;
+  const who = S.p.isNena ? "Your" : `${S.p.otherHtml}'s`;
   const b = birthdayAt();
   if (open && S.p.isNena) {
     root.innerHTML = `
@@ -218,7 +217,7 @@ async function birthday() {
       <div class="bday-locked bday-open">
         <div class="disc disc-gold disc-big spinning" aria-hidden="true"><span>B</span></div>
         <p class="meta">Side B · Feb 2027</p>
-        <h1 class="title">Happy birthday, ${esc(NAMES.nena)}</h1>
+        <h1 class="title">Happy birthday, ${S.p.meHtml}</h1>
         <p class="muted">Your birthday record is open.</p>
         <a class="btn btn-primary btn-block" href="side-b/">Play Side B</a>
       </div>`;
@@ -232,7 +231,7 @@ async function birthday() {
       <h1 class="page-title">${who} birthday record</h1>
       ${
         open
-          ? `<p class="muted">It's open. ${esc(S.p.other)} can play it now.</p>`
+          ? `<p class="muted">It's open. ${S.p.otherHtml} can play it now.</p>`
           : b
             ? `<div class="countdown countdown-gold" id="bcd">
                 <div><b data-u="d">0</b><small>days</small></div>

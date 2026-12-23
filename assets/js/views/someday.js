@@ -14,7 +14,7 @@ export function update(what) {
   if (!what || what === "someday") render();
 }
 
-const by = (uid) => (uid === S.user.uid ? "you" : S.p.nameOf(uid));
+const by = (uid) => (uid === S.user.uid ? "you" : S.p.htmlOf(uid));
 
 function render() {
   const items = S.someday;
@@ -31,7 +31,7 @@ function render() {
             <li class="${i.doneAt ? "done" : ""}">
               <button class="someday-row" data-id="${esc(i.id)}">
                 <span class="someday-text">${esc(i.text)}</span>
-                <small>${i.doneAt ? `✓ done · ${esc(fmtLong(toDate(i.doneAt)))}` : `added by ${esc(by(i.by))}`}</small>
+                <small>${i.doneAt ? `✓ done · ${esc(fmtLong(toDate(i.doneAt)))}` : `added by ${by(i.by)}`}</small>
               </button>
             </li>`,
               )
@@ -76,7 +76,7 @@ function lineSheet(id) {
   if (!i) return;
   const mine = i.by === S.user.uid;
   const s = openSheet(
-    `<p class="meta">added by ${esc(by(i.by))}</p>
+    `<p class="meta">added by ${by(i.by)}</p>
      <h3 class="sheet-title someday-big">${esc(i.text)}</h3>
      ${i.doneAt ? `<p class="done-note">✓ done · ${esc(fmtLong(toDate(i.doneAt)))}</p>` : ""}
      <div class="row-actions">

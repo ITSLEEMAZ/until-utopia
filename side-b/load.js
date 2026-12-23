@@ -2,6 +2,7 @@
    the rules keep sealed until midnight on her birthday (or Maz's switch). */
 import { auth, db, configured, people, onAuthStateChanged, doc, getDoc, collection, getDocs } from "../assets/js/fb.js";
 import { readOpened } from "../assets/js/state.js";
+import { takeProfiles } from "../assets/js/names.js";
 import { PLAYLIST } from "../assets/js/playlist.js";
 import { unwrap } from "./unwrap.js";
 
@@ -58,6 +59,11 @@ if (!configured) {
     try {
       const s = await getDoc(doc(db, "settings", "main"));
       age = s.exists() ? s.data().birthdayAge ?? null : null;
+    } catch {}
+    // The name on the wrapping is the one she goes by now.
+    try {
+      const names = await getDocs(collection(db, "profiles"));
+      takeProfiles(names.docs.map((d) => ({ ...d.data(), id: d.id })), !names.metadata.fromCache);
     } catch {}
     const data = content.data || {};
     // Every star the two of them have sent so far lights up the hidden track.

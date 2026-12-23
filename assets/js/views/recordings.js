@@ -2,7 +2,7 @@
    (all of it, or a part) for a letter or a date. Nena's app never loads this file. */
 import { S } from "../state.js";
 import { $, $$, esc, ask, toast, openSheet, isDenied } from "../ui.js";
-import { NAMES } from "../config.js";
+import { okCover, mountPicture, squarePicture, COVER } from "../picture.js";
 import { dayKey, fmtKey } from "../time.js";
 import { pickSong, songRow } from "../songs.js";
 import { close as closePlayer, playRange, cue } from "../player.js";
@@ -15,6 +15,7 @@ import {
   saveRecording,
   cancelUpload,
   upload,
+  uploadStops,
   recClip,
   letterUse,
   dayUse,
@@ -46,8 +47,8 @@ export async function loadList() {
   return list;
 }
 
-const cover = (s) => (s.cover ? `<img src="${esc(s.cover)}" alt="" width="40" height="40" loading="lazy" />` : `<span class="cover-blank" aria-hidden="true">♪</span>`);
-const row = (r) => `<button class="pick-row" data-rec="${esc(r.id)}">${cover(r.song)}<span><b>${esc(r.name || r.song.title)}</b><small>${esc(r.song.title)} · ${fmtTime(r.duration)}</small></span></button>`;
+const cover = (s) => (okCover(s.cover) ? `<img src="${esc(s.cover)}" alt="" width="40" height="40" loading="lazy" />` : `<span class="cover-blank" aria-hidden="true">♪</span>`);
+const row = (r) => `<button class="pick-row" data-rec="${esc(r.id)}">${cover(r.song)}<span><b>${esc(r.song.title)}</b><small>${r.name ? `<bdi>${esc(r.name)}</bdi> · ` : ""}${fmtTime(r.duration)}</small></span></button>`;
 
 /* ---------------- the section ---------------- */
 
@@ -55,8 +56,8 @@ export function mountRecordings(el, { changed = () => {} } = {}) {
   box = el;
   onList = changed;
   el.innerHTML = `
-    <p class="muted small">${esc(NAMES.nena)} never sees this list. A recording stays locked until a letter or a day that uses it opens.</p>
-    <button class="btn btn-primary" id="rc-add">Add a recording</button>
+    <p class="muted small">${S.p.otherHtml} never sees this list. A recording stays locked until a letter or a day that uses it opens.</p>
+    <button class="btn btn-primary" id="rc-add">Add recordings</button>
     <div id="rc-up" class="rc-up" hidden></div>
     <div class="song-results" id="rc-list"></div>
     <p class="muted small" id="rc-space"></p>`;
@@ -78,61 +79,143 @@ function paint() {
   $("#rc-space", box).textContent = list && list.length ? `${fmtSize(list.reduce((a, r) => a + r.size, 0))} used, of about 1 GB` : "";
 }
 
+/* What's on its way, or still waiting for him. */
 function paintUpload() {
   const el = box && $("#rc-up", box);
   if (!el) return;
-  el.hidden = !upload;
-  $("#rc-add", box).disabled = !!upload;
-  if (!upload) return (el.innerHTML = "");
-  const p = Math.round(upload.part * 100);
-  if (!el.firstChild) {
-    el.innerHTML = `<p class="small" id="rc-pct"></p><progress max="100" aria-label="Upload"></progress><p class="muted small">Keep this page open.</p><button class="link small">cancel</button>`;
-    $("button", el).onclick = () => {
-      cancelUpload();
-      $("#rc-pct", el).textContent = "cancelling…";
-    };
+  const b = theBatch();
+  $("#rc-add", box).disabled = !!(b && b.run);
+  el.hidden = !b;
+  if (!b) return (el.innerHTML = "");
+  const now = b.run ? "run" : "wait";
+  if (el.dataset.now !== now || !el.firstChild) {
+    el.dataset.now = now;
+    el.innerHTML = b.run
+      ? `<p class="small" id="rc-pct"></p><progress max="100" aria-label="Upload"></progress><p class="muted small">Keep this page open.</p><button class="link small">cancel</button>`
+      : `<p class="small" id="rc-left"></p><button class="btn btn-quiet" id="rc-see">See the list</button> <button class="link small" id="rc-drop">forget them</button>`;
+    if (b.run) $("button", el).onclick = cancelBatch;
+    else {
+      $("#rc-see", el).onclick = reviewSheet;
+      $("#rc-drop", el).onclick = async () => {
+        const n = b.items.length;
+        if (!(await ask(n > 1 ? `Forget these ${n} files?` : "Forget this file?", { yes: "Forget", detail: n > 1 ? "They aren't saved yet. The files themselves stay where they are." : "It isn't saved yet. The file itself stays where it is." }))) return;
+        if (theBatch() !== b || b.run) return;
+        batch = null;
+        paintUpload();
+      };
+    }
   }
-  if (!upload.cancelled) $("#rc-pct", el).textContent = `Saving… ${p}%`;
-  $("progress", el).value = p;
+  if (!b.run) return ($("#rc-left", el).textContent = b.items.length > 1 ? `${b.items.length} files here aren't saved yet.` : "1 file here isn't saved yet.");
+  const { at, of } = b.run;
+  const part = upload ? upload.part : 0;
+  $("#rc-pct", el).textContent = b.run.cancelled ? "cancelling…" : `Saving… ${of > 1 ? `${at} of ${of} · ` : ""}${Math.round(part * 100)}%`;
+  $("progress", el).value = part * 100;
 }
 
 /* ---------------- adding ---------------- */
 
-function songLine(song) {
-  return song
-    ? `<div class="pick-row pick-row--static">${cover(song)}<span><b>${esc(song.title)}</b><small>${esc(song.artist)}</small></span></div><button class="link small" data-song>change the song</button>`
-    : `<button class="btn btn-quiet" data-song>Choose the song</button>`;
+/* Title, artist and cover, his to change. "Fill in from a song" only saves typing. */
+const detailsHtml = `
+  <button type="button" class="btn btn-quiet btn-block" id="rc-fill">Fill in from a song</button>
+  <label class="field"><span>Title</span><input id="rc-title" maxlength="120" autocomplete="off" /></label>
+  <label class="field"><span>Artist <span class="muted">(optional)</span></span><input id="rc-artist" maxlength="120" autocomplete="off" /></label>
+  <div class="field"><span>Cover <span class="muted">(optional, any picture or drawing)</span></span><div id="rc-cover"></div></div>`;
+
+function mountDetails(el, song = {}, changed = () => {}) {
+  const title = $("#rc-title", el);
+  const artist = $("#rc-artist", el);
+  let art = okCover(song.cover);
+  let busy = false;
+  let auto = { title: "", artist: "", cover: "" };
+  title.value = song.title || "";
+  artist.value = song.artist || "";
+  title.oninput = changed;
+  const paint = mountPicture($("#rc-cover", el), {
+    name: "cover",
+    limits: COVER,
+    shown: () => cover({ cover: art }),
+    has: () => !!art,
+    set: (url) => void (art = url),
+    working: (on) => {
+      if (on !== busy) (busy = on), changed();
+    },
+  });
+  $("#rc-fill", el).onclick = async () => {
+    const s = await pickSong({ title: "Fill in from a song" });
+    if (!s) return;
+    title.value = s.title.slice(0, 120);
+    artist.value = s.artist.slice(0, 120);
+    art = okCover(s.cover);
+    paint();
+    changed();
+  };
+  const read = () => ({ title: title.value.trim(), artist: artist.value.trim(), cover: art });
+  /** Puts in what a file says about itself, but never over something he changed. */
+  read.fill = (from) => {
+    if (!title.value.trim() || title.value === auto.title) title.value = from.title;
+    if (!artist.value.trim() || artist.value === auto.artist) artist.value = from.artist;
+    if (!busy && art === auto.cover) (art = okCover(from.cover)), paint();
+    auto = { ...from };
+    changed();
+  };
+  read.done = () => !busy && !!title.value.trim();
+  return read;
+}
+
+const baseName = (f) => f.name.replace(/\.[^.]+$/, "").slice(0, 80);
+const reason = (e) => (e.code ? e.message : "This file can't be played. Use an .m4a or .mp3 file.");
+const NO_COVER = "Its cover couldn't be read, so it has none.";
+
+/** Everything about a chosen file: its sound checked, and what its tags say. One at a time.
+    Afterwards only the file itself, the wave and the small cover are kept. */
+async function lookAt(f) {
+  const got = await checkFile(f);
+  let tags = { title: "", artist: "", picture: null };
+  let title = baseName(f);
+  let note = "";
+  try {
+    const m = await import("../tags.js"); // only when he adds something
+    title = m.nameToTitle(f.name);
+    tags = await m.readTags(f);
+  } catch (e) {
+    console.warn("tags", e);
+    note = "Its title, artist and cover couldn't be read.";
+  }
+  const song = { title: tags.title || title, artist: tags.artist, cover: "" };
+  if (tags.picture)
+    try {
+      song.cover = await squarePicture(tags.picture, COVER);
+    } catch {
+      note = NO_COVER;
+    }
+  return { got, song, note };
 }
 
 function addSheet() {
   let file = null;
-  let song = null;
   let look = 0;
   const sheet = openSheet(
-    `<h3 class="sheet-title">Add a recording</h3>
-     <label class="field"><span>The file (.m4a or .mp3, up to 10 MB)</span><input type="file" id="rc-file" accept=".m4a,.mp3,audio/mp4,audio/x-m4a,audio/mpeg" /></label>
+    `<h3 class="sheet-title">Add recordings</h3>
+     <label class="field"><span>The file, or several at once (.m4a or .mp3, up to 10 MB each)</span><input type="file" id="rc-file" multiple accept=".m4a,.mp3,audio/mp4,audio/x-m4a,audio/mpeg" /></label>
      <div id="rc-hear"></div>
-     <div class="field"><span>Which song are you singing?</span><div id="rc-song"></div></div>
+     ${detailsHtml}
      <label class="field"><span>A name for you <span class="muted">(only you see it)</span></span><input id="rc-name" maxlength="80" autocomplete="off" /></label>
      <p class="form-msg" id="rc-msg" role="alert"></p>
      <button class="btn btn-primary btn-block" id="rc-save" disabled>Save</button>`,
-    { label: "Add a recording", onClose: () => file && URL.revokeObjectURL(file.url) },
+    { label: "Add recordings", onClose: () => (look++, file && URL.revokeObjectURL(file.url)) },
   );
   const el = sheet.el;
   const msg = $("#rc-msg", el);
-  const ready = () => ($("#rc-save", el).disabled = !(file && song));
-  const paintSong = () => {
-    $("#rc-song", el).innerHTML = songLine(song);
-    $("[data-song]", el).onclick = async () => {
-      const s = await pickSong({ title: "The song you're singing" });
-      if (s) song = s;
-      paintSong();
-      ready();
-    };
-  };
-  paintSong();
+  const ready = () => ($("#rc-save", el).disabled = !(file && details.done()));
+  const details = mountDetails(el, {}, ready);
+  let autoName = "";
   $("#rc-file", el).onchange = async (e) => {
     const f = e.target.files[0];
+    if (e.target.files.length > 1) {
+      const all = [...e.target.files];
+      sheet.close();
+      return addMany(all);
+    }
     const my = ++look;
     if (file) URL.revokeObjectURL(file.url);
     file = null;
@@ -142,37 +225,279 @@ function addSheet() {
     if (!f) return;
     $("#rc-hear", el).innerHTML = `<p class="muted small">listening to it…</p>`;
     try {
-      const got = await checkFile(f);
+      const { got, song, note } = await lookAt(f);
       if (my !== look || !el.isConnected) return URL.revokeObjectURL(got.url);
-      file = got;
-      $("#rc-hear", el).innerHTML = `<audio controls preload="metadata" src="${got.url}"></audio><p class="muted small">${fmtTime(got.duration)} · ${fmtSize(f.size)}</p>`;
+      file = { ...got, file: f };
+      const twin = (list || []).find((r) => same(r, { size: f.size, duration: got.duration }));
+      $("#rc-hear", el).innerHTML = `<audio controls preload="metadata" src="${got.url}"></audio><p class="muted small">${fmtTime(got.duration)} · ${fmtSize(f.size)}</p>${twin ? `<p class="small">It looks like one you already have: “<bdi>${esc(twin.song.title)}</bdi>”.</p>` : ""}${note ? `<p class="small">${note}</p>` : ""}`;
       $("audio", el).onplay = closePlayer;
-      if (!$("#rc-name", el).value) $("#rc-name", el).value = f.name.replace(/\.[^.]+$/, "").slice(0, 80);
+      details.fill(song);
+      const n = $("#rc-name", el);
+      if (!n.value || n.value === autoName) n.value = autoName = baseName(f);
     } catch (err) {
       if (my !== look) return;
       $("#rc-hear", el).innerHTML = "";
-      msg.textContent = err.code ? err.message : "This file can't be played. Use an .m4a or .mp3 file.";
+      msg.textContent = reason(err);
       e.target.value = "";
     }
     ready();
   };
-  $("#rc-save", el).onclick = async () => {
-    if (!navigator.onLine) return void (msg.textContent = "No connection right now. Try again when you're back online.");
-    const data = { ...file, song, name: $("#rc-name", el).value.trim() };
-    const done = saveRecording(data, paintUpload);
+  $("#rc-save", el).onclick = () => {
+    if (!navigator.onLine) return void (msg.textContent = NO_NET);
+    const { file: f, url, ...got } = file;
+    const item = { ...newItem(f), state: "ok", got, song: details(), name: $("#rc-name", el).value.trim(), back: true, alone: true };
+    const b = theBatch() || newBatch();
+    b.items.push(item);
     sheet.close();
-    paintUpload();
-    box && $("#rc-up", box).scrollIntoView({ block: "center" });
-    try {
-      await done;
-      toast("Saved");
-    } catch (e) {
-      console.warn("upload", e);
-      toast(e.code === "cancelled" ? "Cancelled. Nothing was kept." : isDenied(e) ? "Couldn't save. The new rules may not be published yet." : "The upload stopped. Nothing was kept; try again.");
-    }
-    paintUpload();
-    loadList();
+    saveItems([item]);
   };
+}
+
+/* ---------------- several at once ---------------- */
+
+const NO_NET = "No connection right now. Try again when you're back online.";
+const MOST = 30;
+
+/* Chosen files that aren't saved yet: { items, user, stops, reading, run }.
+   It outlives its sheet and the admin page, but not the person signed in.
+   An item: { id, file, state, why, got, song, name, note, back }, and its state is
+   wait → read → ok → save, or bad (the file) or failed (the upload). Saved ones leave the list. */
+let batch = null;
+let review = null; // the open list
+let ids = 0;
+
+const theBatch = () => {
+  if (batch && (batch.user !== S.user || batch.stops !== uploadStops())) batch = null;
+  return batch;
+};
+const newBatch = () => (batch = { items: [], user: S.user, stops: uploadStops(), reading: false, run: null });
+const newItem = (file) => ({ id: String(++ids), file, state: "wait", why: "", got: null, song: { title: "", artist: "", cover: "" }, name: baseName(file), note: "" });
+
+/* The same sound: as many bytes, and as long. */
+const same = (a, b) => a.size === b.size && Math.abs(a.duration - b.duration) < 0.1;
+const sizeOf = (i) => ({ size: i.file.size, duration: i.got.duration });
+/** Is it one he has, or one that's earlier in the list? "" when it isn't, or when he wants it anyway. */
+function twinOf(b, item) {
+  if (!item.got || item.back) return "";
+  if ((list || []).some((r) => same(r, sizeOf(item)))) return "have";
+  for (const i of b.items) {
+    if (i === item) return "";
+    if (i.got && same(sizeOf(i), sizeOf(item))) return "here";
+  }
+  return "";
+}
+const toSave = (b) => b.items.filter((i) => (i.state === "ok" || i.state === "failed") && i.song.title && !twinOf(b, i));
+const recs = (n) => `${n} recording${n === 1 ? "" : "s"}`;
+
+function addMany(files) {
+  const b = theBatch() || newBatch();
+  if (b.run) return;
+  const room = MOST - b.items.length;
+  b.items.push(...files.slice(0, room).map(newItem));
+  b.full = files.length > room ? `Up to ${MOST} at once. The other ${files.length - room} can come after these.` : "";
+  paintUpload();
+  reviewSheet();
+  readAll(b);
+}
+
+async function readAll(b) {
+  if (b.reading) return;
+  b.reading = true;
+  if (list === null) await loadList();
+  for (let item; theBatch() === b && (item = b.items.find((i) => i.state === "wait")); ) {
+    item.state = "read";
+    paintReview();
+    try {
+      const { got, song, note } = await lookAt(item.file);
+      URL.revokeObjectURL(got.url);
+      const { url, ...keep } = got;
+      Object.assign(item, { got: keep, song, note, state: "ok" });
+    } catch (e) {
+      if (!e.code) console.warn("file", e);
+      Object.assign(item, { state: "bad", why: reason(e), tooBig: e.code === "big" });
+    }
+  }
+  b.reading = false;
+  paintReview();
+}
+
+function rowHtml(b, i) {
+  const twin = i.state === "ok" || i.state === "failed" ? twinOf(b, i) : "";
+  const doing = { wait: "waiting…", read: "listening to it…", save: "saving…" }[i.state];
+  const line = doing || [i.song.artist && `<bdi>${esc(i.song.artist)}</bdi>`, i.got && fmtTime(i.got.duration), fmtSize(i.file.size)].filter(Boolean).join(" · ");
+  const why = i.state === "bad" || i.state === "failed" ? i.why : twin ? (twin === "have" ? "Looks like one you already have. Left out." : "Looks like one that's already in this list. Left out.") : i.got && !i.song.title ? "It needs a title. Tap it to add one." : i.note;
+  const act = twin ? `<button class="link small" data-back>put it back</button>` : (i.state === "bad" && !i.tooBig) || i.state === "failed" ? `<button class="link small" data-again>try again</button>` : "";
+  const name = (i.state !== "bad" && i.song.title) || i.file.name;
+  return `<div class="rv-line"><button class="pick-row${twin ? " out" : ""}" data-open ${i.got && !b.run ? "" : "disabled"}>${cover(i.song)}<span><b>${esc(name)}</b><small>${line}</small></span></button>${b.run ? "" : `<button class="rv-x" data-x aria-label="Remove ${esc(name)} from the list">×</button>`}</div>${why ? `<p class="rv-why small">${esc(why)} ${b.run ? "" : act}</p>` : ""}`;
+}
+
+function reviewSheet() {
+  const b = theBatch();
+  if (!b || review) return;
+  const sheet = openSheet(
+    `<h3 class="sheet-title">Before they're saved</h3>
+     <p class="muted small">Nothing is uploaded yet. Tap one to listen to it or change it.</p>
+     <p class="small" id="rv-full" hidden></p>
+     <div class="rv-list" id="rv-list"></div>
+     <p class="muted small" id="rv-size"></p>
+     <p class="form-msg" id="rv-msg" role="alert"></p>
+     <button class="btn btn-primary btn-block" id="rv-save" disabled></button>`,
+    { label: "Before they're saved", onClose: () => ((review = null), paintUpload()) },
+  );
+  review = sheet;
+  const el = sheet.el;
+  $("#rv-list", el).onclick = (e) => {
+    const line = e.target.closest("[data-item]");
+    const i = line && b.items.find((x) => x.id === line.dataset.item);
+    if (!i || b.run || theBatch() !== b) return;
+    if (e.target.closest("[data-x]")) {
+      const next = line.nextElementSibling || line.previousElementSibling;
+      b.items = b.items.filter((x) => x !== i);
+      b.full = "";
+      if (!b.items.length) {
+        batch = null;
+        return sheet.close();
+      }
+      paintReview();
+      const x = next && $("[data-x]", next);
+      if (x) x.focus({ preventScroll: true });
+    } else if (e.target.closest("[data-back]")) {
+      i.back = true;
+      paintReview();
+    } else if (e.target.closest("[data-again]")) {
+      if (i.state === "failed") return start([i]);
+      Object.assign(i, { state: "wait", why: "" });
+      paintReview();
+      readAll(b);
+    } else if (e.target.closest("[data-open]") && i.got) itemSheet(b, i);
+  };
+  const start = (items) => {
+    if (!navigator.onLine) return void ($("#rv-msg", el).textContent = NO_NET);
+    sheet.close();
+    saveItems(items);
+  };
+  $("#rv-save", el).onclick = () => start(toSave(b));
+  paintReview();
+}
+
+function paintReview() {
+  const b = theBatch();
+  if (!review) return;
+  if (!b) return review.close();
+  const el = review.el;
+  const box = $("#rv-list", el);
+  for (const old of [...box.children]) if (!b.items.some((i) => i.id === old.dataset.item)) old.remove();
+  for (const i of b.items) {
+    let line = $(`[data-item="${i.id}"]`, box);
+    if (!line) {
+      line = document.createElement("div");
+      line.className = "rv-item";
+      line.dataset.item = i.id;
+      box.append(line);
+    }
+    const html = rowHtml(b, i);
+    if (line.said === html) continue; // so a tap or the focus isn't lost while others are read
+    const had = line.contains(document.activeElement);
+    line.innerHTML = line.said = html;
+    if (had) ($("[data-open]:not(:disabled)", line) || $("[data-x]", line))?.focus({ preventScroll: true });
+  }
+  const full = $("#rv-full", el);
+  full.hidden = !b.full;
+  full.textContent = b.full || "";
+  const ready = toSave(b);
+  const used = (list || []).reduce((a, r) => a + r.size, 0);
+  $("#rv-size", el).textContent = `${ready.length ? `These are ${fmtSize(ready.reduce((a, i) => a + i.file.size, 0))}. ` : ""}${used ? fmtSize(used) : "Nothing"} used already, of about 1 GB.`;
+  const left = b.items.filter((i) => i.state === "wait" || i.state === "read").length;
+  const save = $("#rv-save", el);
+  save.disabled = !!left || !ready.length;
+  save.textContent = left ? `Reading ${b.items.length - left + 1} of ${b.items.length}…` : ready.length ? `Save ${recs(ready.length)}` : "Nothing to save";
+}
+
+/* The same fields as for one file. */
+function itemSheet(b, i) {
+  const url = URL.createObjectURL(i.file.slice(0, i.file.size, i.got.type));
+  const sheet = openSheet(
+    `<h3 class="sheet-title">Before it's saved</h3>
+     <div id="rc-hear"><audio controls preload="metadata" src="${url}"></audio><p class="muted small">${fmtTime(i.got.duration)} · ${fmtSize(i.file.size)}</p>${i.note ? `<p class="small">${i.note}</p>` : ""}</div>
+     ${detailsHtml}
+     <label class="field"><span>A name for you <span class="muted">(only you see it)</span></span><input id="rc-name" maxlength="80" autocomplete="off" value="${esc(i.name)}" /></label>
+     <button class="btn btn-primary btn-block" id="rc-save">Done</button>`,
+    { label: "Before it's saved", onClose: () => URL.revokeObjectURL(url) },
+  );
+  const el = sheet.el;
+  $("audio", el).onplay = closePlayer;
+  const ready = () => ($("#rc-save", el).disabled = !details.done());
+  const details = mountDetails(el, i.song, ready);
+  ready();
+  $("#rc-save", el).onclick = () => {
+    i.song = details();
+    i.name = $("#rc-name", el).value.trim();
+    if (i.song.cover) i.note = "";
+    sheet.close();
+    paintReview();
+  };
+}
+
+function cancelBatch() {
+  const b = theBatch();
+  if (!b || !b.run) return;
+  b.run.cancelled = true;
+  cancelUpload();
+  paintUpload();
+}
+
+/** Uploads them one after another. What didn't make it stays in the list. */
+async function saveItems(items) {
+  const b = theBatch();
+  if (!b || b.run || !items.length) return;
+  const run = (b.run = { at: 0, of: items.length, cancelled: false });
+  const leaving = (e) => e.preventDefault(); // also between two files
+  addEventListener("beforeunload", leaving);
+  const leftOut = b.items.filter((i) => twinOf(b, i)); // known already: nothing to come back to
+  let saved = 0;
+  let failed = 0;
+  let why = "";
+  paintUpload();
+  box && $("#rc-up", box).scrollIntoView({ block: "center" });
+  for (const i of items) {
+    if (run.cancelled || theBatch() !== b) break;
+    run.at++;
+    i.state = "save";
+    paintUpload();
+    try {
+      await saveRecording({ blob: i.file.slice(0, i.file.size, i.got.type), ...i.got, song: i.song, name: i.name }, paintUpload);
+      saved++;
+      b.items = b.items.filter((x) => x !== i);
+    } catch (e) {
+      if (e.code === "cancelled") {
+        i.state = "ok";
+        break;
+      }
+      console.warn("upload", e);
+      failed++;
+      i.state = "failed";
+      const all = isDenied(e) || !navigator.onLine; // the others would only fail too
+      why = isDenied(e) ? "Couldn't save. The new rules may not be published yet." : !navigator.onLine ? "The connection dropped." : e.name === "NotReadableError" || e.name === "NotFoundError" ? "This file can't be opened any more. Remove it and choose it again." : "The upload stopped.";
+      i.why = why;
+      if (all) break;
+    }
+  }
+  removeEventListener("beforeunload", leaving);
+  b.run = null;
+  if (theBatch() !== b) return paintUpload(); // signed out in the middle
+  if (run.cancelled && items[0].alone) b.items = b.items.filter((i) => i !== items[0]);
+  for (const i of items) i.alone = false;
+  if (saved === items.length) b.items = b.items.filter((i) => !leftOut.includes(i));
+  if (!b.items.length) batch = null;
+  const one = items.length === 1;
+  toast(
+    run.cancelled ? (saved ? `Cancelled. ${recs(saved)} saved.` : "Cancelled. Nothing was kept.")
+    : saved === items.length ? (one ? "Saved" : `${recs(saved)} saved`)
+    : one || !saved ? `${why} Nothing was saved; try again from the list.`
+    : `${saved} of ${items.length} saved. ${failed && saved + failed < items.length ? why + " " : ""}The rest are still in the list.`,
+  );
+  paintUpload();
+  loadList();
 }
 
 /* ---------------- changing, deleting ---------------- */
@@ -189,26 +514,19 @@ function usedBy(r) {
 }
 
 function editSheet(r) {
-  let song = r.song;
   const used = usedBy(r);
   const sheet = openSheet(
-    `<h3 class="sheet-title">${esc(r.name || r.song.title)}</h3>
+    `<h3 class="sheet-title">Change a recording</h3>
      ${songRow(recordingSong(r))}
      <p class="muted small">${fmtTime(r.duration)} · ${fmtSize(r.size)}${used.length ? ` · used in ${esc(used.join(", "))}` : " · not used yet"}</p>
+     ${detailsHtml}
      <label class="field"><span>A name for you <span class="muted">(only you see it)</span></span><input id="rc-name" maxlength="80" autocomplete="off" value="${esc(r.name)}" /></label>
-     <div class="field"><span>The song</span><div id="rc-song"></div></div>
      <div class="row-actions"><button class="btn btn-quiet" id="rc-del">Delete</button><button class="btn btn-primary" id="rc-save">Save</button></div>`,
     { label: "A recording" },
   );
   const el = sheet.el;
-  const paintSong = () => {
-    $("#rc-song", el).innerHTML = songLine(song);
-    $("[data-song]", $("#rc-song", el)).onclick = async () => {
-      song = (await pickSong({ title: "The song you're singing" })) || song;
-      paintSong();
-    };
-  };
-  paintSong();
+  const ready = () => ($("#rc-save", el).disabled = !details.done());
+  const details = mountDetails(el, r.song, ready);
   const run = async (what, done) => {
     if (!navigator.onLine) return toast("No connection right now. Try again when you're back online.");
     $("#rc-del", el).disabled = $("#rc-save", el).disabled = true;
@@ -223,7 +541,7 @@ function editSheet(r) {
       toast("Didn't save. Try again.");
     }
   };
-  $("#rc-save", el).onclick = () => run(() => editRecording(r.id, { name: $("#rc-name", el).value.trim(), song }), "Saved");
+  $("#rc-save", el).onclick = () => run(() => editRecording(r.id, { name: $("#rc-name", el).value.trim(), song: details() }), "Saved");
   $("#rc-del", el).onclick = async () => {
     const letters = used.filter((u) => u.startsWith("the letter")).length;
     const days = used.length - letters;

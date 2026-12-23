@@ -17,17 +17,19 @@ import {
   serverTimestamp,
 } from "./fb.js";
 import { toEmail, NAMES } from "./config.js";
-import { S, emit, onChange, watchAll, alsoStop, watchSettings, stopAll, launchAt, savedLaunch, launchSure, doubtLaunch, markPresence, checkDay, loadDaily } from "./state.js";
+import { S, emit, onChange, watchAll, alsoStop, watchSettings, saveProfile, stopAll, launchAt, savedLaunch, launchSure, doubtLaunch, markPresence, checkDay, loadDaily } from "./state.js";
 import { $, $$, esc, toast, openSheet, closeAllSheets, store } from "./ui.js";
 import { initTheme, setThemePref, themePref } from "./theme.js";
 import { initPlayer, play, remark, close as closePlayer } from "./player.js";
-import { forgetRecordings } from "./recordings.js";
+import { forgetRecordings, stopUploads } from "./recordings.js";
 import { mountCountdown, mountOpening, mountInstall, installSheet } from "./views/launch.js";
 import { suggestSheet, watchSuggestions, newSuggestion } from "./suggestions.js";
 import { mountHow, howSheet } from "./views/how.js";
 import { canInstall } from "./device.js";
 import { pushReady, checkPush, notificationsSheet, disconnect } from "./push.js";
 import { startVisit, endVisit } from "./news.js";
+import { cleanName, plainName, avatarOf, MAX_NAME } from "./names.js";
+import { mountPicture, AVATAR } from "./picture.js";
 import * as home from "./views/home.js";
 import * as letters from "./views/letters.js";
 import * as someday from "./views/someday.js";
@@ -370,13 +372,59 @@ document.addEventListener("visibilitychange", () => {
 
 /* ---------------- settings sheet ---------------- */
 
+const OFFLINE = "No connection right now. Try again when you're back online.";
+
+/* My name and picture. The other one's are theirs to change. */
+function mountMe(el) {
+  const uid = S.user.uid;
+  mountPicture($("#me-pic", el), {
+    limits: AVATAR,
+    shown: () => S.p.face(uid, "face-lg"),
+    has: () => !!avatarOf(uid),
+    set: async (avatar) => {
+      if (!navigator.onLine) return OFFLINE;
+      if (!(await saveProfile({ avatar }))) return "That didn't save. Try again.";
+      return avatar ? "Saved" : "Removed";
+    },
+  });
+  const box = $("#me-name", el);
+  const save = $("#me-save", el);
+  const msg = $("#me-msg", el);
+  const ready = () => (save.disabled = !cleanName(box.value) || cleanName(box.value) === plainName(uid));
+  box.oninput = () => {
+    msg.textContent = "";
+    ready();
+  };
+  $("#me-form", el).onsubmit = async (e) => {
+    e.preventDefault();
+    if (save.disabled) return;
+    const name = cleanName(box.value);
+    if (!navigator.onLine) return void (msg.textContent = OFFLINE);
+    save.disabled = true;
+    msg.textContent = "";
+    if (await saveProfile({ name })) {
+      if (cleanName(box.value) === name) box.value = name;
+      toast("Your name is saved");
+    } else msg.textContent = "That didn't save. Try again.";
+    ready();
+  };
+}
+
 const NEW_DOT = `<i class="new-dot" role="img" aria-label="something new"></i>`;
 
 export function settingsSheet() {
   const pref = themePref();
   const s = openSheet(
     `<h3 class="sheet-title">Settings</h3>
-     <p class="meta">Signed in as ${esc(S.p ? S.p.me : "")}</p>
+     <section class="me" aria-label="You">
+       <div class="field"><span>Your picture</span><div id="me-pic"></div></div>
+       <form id="me-form">
+         <label class="field"><span>Your name</span>
+           <span class="me-row"><input id="me-name" maxlength="${MAX_NAME}" autocomplete="off" value="${esc(plainName(S.user.uid))}" /><button class="btn btn-quiet" type="submit" id="me-save" disabled>Save</button></span></label>
+         <p class="muted small">You still sign in as <b><bdi>${esc((S.user.email || "").split("@")[0])}</bdi></b>.</p>
+         <p class="form-msg" id="me-msg" role="alert"></p>
+       </form>
+     </section>
      <div class="field">
        <span>Theme</span>
        <div class="chips" role="radiogroup" aria-label="Theme">
@@ -401,6 +449,7 @@ export function settingsSheet() {
      <button class="btn btn-quiet btn-block" id="sign-out">Sign out</button>`,
     { label: "Settings" },
   );
+  mountMe(s.el);
   $$("[data-theme-pick]", s.el).forEach(
     (b) =>
       (b.onclick = () => {
@@ -429,6 +478,7 @@ export function settingsSheet() {
     };
   $("#sign-out", s.el).onclick = async () => {
     s.close();
+    await stopUploads();
     await disconnect();
     closePlayer();
     forgetRecordings();

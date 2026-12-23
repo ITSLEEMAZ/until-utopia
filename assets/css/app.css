@@ -2259,6 +2259,7 @@ body.has-player .toast {
   padding: 14px 12px;
 }
 .pick-row .cover-blank {
+  display: grid;
   width: 40px;
   height: 40px;
 }
@@ -2303,6 +2304,7 @@ body.has-player .toast {
 }
 
 /* ---------------- recordings + the two-song day ---------------- */
+/* Only in Maz's own lists. */
 .rec-mark {
   display: inline-block;
   font: 500 11px/1.5 "DM Sans", system-ui, sans-serif;
@@ -2311,22 +2313,6 @@ body.has-player .toast {
   border-radius: 3px;
   padding: 0 5px;
   vertical-align: 1px;
-}
-/* A long artist is cut, never the mark. */
-.song-artist:has(.rec-mark),
-.player-label:has(.rec-mark) {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-.song-artist span:first-child,
-.player-label span:first-child {
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.song-artist .rec-mark,
-.player-label .rec-mark {
-  flex: none;
 }
 .song-next {
   border: 0;
@@ -2482,8 +2468,58 @@ body.has-sheet.has-player .sheet {
   width: 100%;
   display: block;
 }
-#rc-song .pick-row--static {
-  padding-left: 0;
+#rc-fill {
+  margin-bottom: 14px;
+}
+/* Several files, before they're saved. */
+#rc-see {
+  margin-right: 12px;
+}
+.rv-list {
+  border: 1px solid var(--line);
+  border-radius: 4px;
+}
+.rv-item + .rv-item {
+  border-top: 1px solid var(--line);
+}
+.rv-line {
+  display: flex;
+  align-items: center;
+}
+.rv-line .pick-row {
+  flex: 1;
+  min-width: 0;
+  min-height: 56px;
+  border: 0;
+  color: inherit;
+}
+.rv-line .pick-row small {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.rv-line .pick-row.out > img,
+.rv-line .pick-row.out > .cover-blank {
+  opacity: 0.5;
+}
+.rv-line .pick-row.out > span {
+  color: var(--muted);
+}
+.rv-x {
+  flex: none;
+  width: 44px;
+  height: 44px;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font-size: 18px;
+}
+.rv-why {
+  margin: 0;
+  padding: 0 10px 10px 60px;
+}
+.rv-why .link {
+  min-height: 32px;
 }
 .day-more {
   border-bottom: 0;
@@ -2591,6 +2627,138 @@ body.has-sheet.has-player .sheet {
   padding-right: 0;
 }
 
+/* ---------------- names and pictures ---------------- */
+/* A small print, not a chat bubble: square corners, a thin edge, an initial when there's no picture. */
+.face {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 22px;
+  height: 22px;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 3px;
+  background: var(--paper-2);
+  color: var(--muted);
+  font: 400 12px/1 "Fraunces", Georgia, serif;
+  letter-spacing: 0;
+  text-transform: none;
+}
+.face img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.face-hello {
+  width: 34px;
+  height: 34px;
+  font-size: 18px;
+}
+.face-lg {
+  width: 72px;
+  height: 72px;
+  font-size: 34px;
+}
+.hello {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  margin: 4px 0 18px;
+}
+.hello .face {
+  margin-top: 5px;
+}
+.hello .greeting {
+  margin: 0;
+  min-width: 0;
+}
+.from-line {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+}
+.sig-face {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+/* A long name goes on to the next line; in the tabs it's cut. */
+[data-name] {
+  overflow-wrap: anywhere;
+}
+.subtabs [data-name] {
+  display: inline-block;
+  max-width: 8.5em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  vertical-align: bottom;
+}
+.me {
+  border-bottom: 1px solid var(--line);
+  margin-bottom: 16px;
+}
+.me .field {
+  margin-bottom: 8px;
+}
+.me form > p {
+  margin: 0;
+}
+.me-row {
+  display: flex;
+  gap: 8px;
+}
+.me-row input {
+  min-width: 0;
+  flex: 1;
+}
+.pic-pick {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.pic-now {
+  flex: none;
+}
+.pic-now > img,
+.pic-now > .cover-blank {
+  display: grid;
+  width: 72px;
+  height: 72px;
+  border-radius: 3px;
+  object-fit: cover;
+  font-size: 26px;
+}
+.pic-side {
+  min-width: 0;
+}
+.pic-btns {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 14px;
+}
+.pic-btns .link {
+  padding: 10px 0;
+}
+.pic-file {
+  position: relative;
+  color: var(--ink);
+}
+.pic-file:focus-within {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.pic-file.off {
+  color: var(--muted);
+}
+.pic-note {
+  display: block;
+  font-size: 13px;
+}
+
 /* Each paragraph follows its own writing direction, so Arabic reads right to left. */
 textarea,
 input,
@@ -2604,6 +2772,10 @@ input,
 .someday-text,
 .hint p,
 .news-row span,
-.admin-line span {
+.admin-line span,
+.song-title,
+.song-artist,
+.pick-row b,
+.pick-row small {
   unicode-bidi: plaintext;
 }

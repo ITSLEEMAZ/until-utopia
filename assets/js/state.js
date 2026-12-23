@@ -4,6 +4,7 @@ import { db, doc, collection, onSnapshot, getDoc, getDocFromServer, setDoc, serv
 import { dayKey, midnightOf } from "./time.js";
 import { DEFAULT_LAUNCH } from "./config.js";
 import { isDenied } from "./ui.js";
+import { takeProfiles, plainName, avatarOf } from "./names.js";
 
 export const S = {
   user: null,
@@ -125,7 +126,37 @@ export function watchSettings() {
         emit("settings");
       },
     ),
+    // Names and pictures: from the very start, so the countdown and the opening have them too.
+    onSnapshot(
+      collection(db, "profiles"),
+      (snap) => takeProfiles(snap.docs.map((d) => ({ ...d.data(), id: d.id })), !snap.metadata.fromCache) && emit("profiles"),
+      (e) => console.warn("profiles", e),
+    ),
   );
+}
+
+/** Change my own name ({ name }) or picture ({ avatar }, "" takes it away). It saves now or says no. */
+export async function saveProfile(change) {
+  if (!navigator.onLine) return false;
+  const uid = S.user.uid;
+  const next = { name: plainName(uid), avatar: avatarOf(uid) };
+  try {
+    await Promise.race([
+      runTransaction(db, async (tx) => {
+        // The newest copy: the other half may have been changed on another device.
+        const now = await tx.get(doc(db, "profiles", uid));
+        if (now.exists()) Object.assign(next, { avatar: "" }, now.data());
+        Object.assign(next, change);
+        tx.set(doc(db, "profiles", uid), { name: next.name, ...(next.avatar ? { avatar: next.avatar } : {}), updatedAt: serverTimestamp() });
+      }),
+      new Promise((_, no) => setTimeout(() => no(new Error("no answer")), 20000)),
+    ]);
+  } catch (e) {
+    console.warn("profile", e);
+    return false;
+  }
+  if (S.user && S.user.uid === uid && takeProfiles([{ id: uid, name: next.name, avatar: next.avatar }], false)) emit("profiles");
+  return true;
 }
 
 export function watchAll() {

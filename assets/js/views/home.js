@@ -164,12 +164,12 @@ function songCard() {
 function lineBlock() {
   if (S.line === undefined || S.herLine === undefined) return "";
   if (S.p.isMaz && S.herLine && S.herLine.text) {
-    return `<section class="block today-line"><p class="meta">today's line</p><p class="line-text">${esc(S.herLine.text)}</p><p class="hand sig">— ${esc(S.p.other)}</p></section>`;
+    return `<section class="block today-line"><p class="meta">today's line</p><p class="line-text">${esc(S.herLine.text)}</p><p class="hand sig">— ${S.p.otherHtml}</p></section>`;
   }
-  const leave = S.p.isNena ? `<button class="link small" id="leave-line">leave ${esc(S.p.other)} a line</button>` : "";
+  const leave = S.p.isNena ? `<button class="link small" id="leave-line">leave ${S.p.otherHtml} a line</button>` : "";
   if (S.line && S.line.text) {
     return `<section class="block today-line"><p class="meta">today's line</p><p class="line-text">${esc(S.line.text)}</p>${
-      S.p.isNena ? `<p class="hand sig">— ${esc(S.p.other)}</p>` : ""
+      S.p.isNena ? `<p class="hand sig">— ${S.p.otherHtml}</p>` : ""
     }${leave}</section>`;
   }
   if (S.p.isMaz) {
@@ -184,7 +184,7 @@ function bdayCount() {
 }
 
 function bdayCountBase() {
-  const who = S.p.isNena ? "your" : `${S.p.other}'s`;
+  const who = S.p.isNena ? "your" : `${S.p.otherHtml}'s`;
   if (birthdayOpen()) return `<b class="gold">★ open</b><small>${who} birthday record</small>`;
   const b = birthdayAt();
   if (!b) return `<b class="gold">sealed</b><small>${who} birthday record · opens in February</small>`;
@@ -197,7 +197,7 @@ function bdayCountBase() {
 function lightLine() {
   const o = S.presence[S.p.otherUid];
   if (o && o.day === dayKey()) {
-    return `<p class="light"><span class="window lit" aria-hidden="true"></span>${esc(S.p.other)} stopped by today</p>`;
+    return `<p class="light"><span class="window lit" aria-hidden="true"></span>${S.p.face(S.p.otherUid)}<span>${S.p.otherHtml} stopped by today</span></p>`;
   }
   return "";
 }
@@ -210,10 +210,10 @@ function render() {
       <p class="eyebrow">Side C · 2027 <span class="moon" title="${esc(m.name)}" aria-label="${esc(m.name)}">${m.glyph}</span></p>
       <button class="icon-btn" id="open-settings" aria-label="Settings">⚙</button>
     </header>
-    <h1 class="greeting">Dear ${esc(S.p.me)},</h1>
+    <div class="hello">${S.p.face(S.p.uid, "face-hello")}<h1 class="greeting">Dear ${S.p.meHtml},</h1></div>
     ${
       preLaunch && S.p.isMaz
-        ? `<p class="banner">${esc(S.p.other)} sees the countdown until ${esc(fmtWhen(launchAt()))}, 00:00. You can set things up now: <a class="link" href="#/admin">admin sheet</a>.</p>`
+        ? `<p class="banner">${S.p.otherHtml} sees the countdown until ${esc(fmtWhen(launchAt()))}, 00:00. You can set things up now: <a class="link" href="#/admin">admin sheet</a>.</p>`
         : ""
     }
     <div id="door" class="door-link"></div>

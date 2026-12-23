@@ -77,28 +77,28 @@ export function newsItems() {
     base = snapshot(null);
     store.set(KEY(), base);
   }
-  const who = S.p.other;
+  const who = S.p.otherHtml; // `html` below is ready for the page
   const out = [];
 
   const stars = theirStars() - base.stars;
-  if (stars > 0) out.push({ icon: "✦", gold: true, href: "#/sky", text: stars === 1 ? `${who} was thinking of you` : `${who} was thinking of you${stars === 2 ? ", twice" : `, ${stars} times`}` });
+  if (stars > 0) out.push({ icon: "✦", gold: true, href: "#/sky", html: stars === 1 ? `${who} was thinking of you` : `${who} was thinking of you${stars === 2 ? ", twice" : `, ${stars} times`}` });
 
   for (const l of S.letters) {
     if (l.from !== S.user.uid) continue;
     const before = base.stamps[l.id] || "";
     const fresh = [...theirStamps(l)].filter((g) => !before.includes(g));
-    if (fresh.length) out.push({ icon: fresh.join(" "), letter: l.id, text: `${who} stamped “${l.title || "a letter"}”` });
+    if (fresh.length) out.push({ icon: fresh.join(" "), letter: l.id, html: `${who} stamped “${esc(l.title || "a letter")}”` });
   }
 
   const added = S.someday.filter((i) => i.by === S.p.otherUid && !base.someday.includes(i.id));
-  if (added.length) out.push({ icon: "✧", href: "#/someday", text: added.length === 1 ? `${who} added “${added[0].text}” to someday` : `${who} added ${added.length} lines to someday` });
+  if (added.length) out.push({ icon: "✧", href: "#/someday", html: added.length === 1 ? `${who} added “${esc(added[0].text)}” to someday` : `${who} added ${added.length} lines to someday` });
   const done = S.someday.filter((i) => i.doneAt && i.doneBy === S.p.otherUid && !base.done.includes(i.id));
-  for (const i of done.slice(0, 2)) out.push({ icon: "✓", href: "#/someday", text: `“${i.text}” is done` });
+  for (const i of done.slice(0, 2)) out.push({ icon: "✓", href: "#/someday", html: `“${esc(i.text)}” is done` });
 
   // Both Meanwhile pages opened on the 1st: say so for the first week.
   const last = prevMonthKey(monthKey());
   if (last >= SIDE_C_START.slice(0, 7) && +dayKey().slice(8) <= 7 && base.month !== last && pagesOpen(last))
-    out.push({ icon: "◷", href: "#/letters/meanwhile", text: `Your ${fmtMonth(last).split(" ")[0]} pages are open` });
+    out.push({ icon: "◷", href: "#/letters/meanwhile", html: `Your ${fmtMonth(last).split(" ")[0]} pages are open` });
 
   return out.slice(0, 5);
 }
@@ -110,7 +110,7 @@ export function newsHtml() {
     <p class="meta">since you were last here</p>
     ${items
       .map((i) => {
-        const inner = `<span class="news-icon${i.gold ? " gold" : ""}" aria-hidden="true">${esc(i.icon)}</span><span>${esc(i.text)}</span>`;
+        const inner = `<span class="news-icon${i.gold ? " gold" : ""}" aria-hidden="true">${esc(i.icon)}</span><span>${i.html}</span>`;
         return i.letter ? `<button class="news-row" data-letter="${esc(i.letter)}">${inner}</button>` : `<a class="news-row" href="${i.href}">${inner}</a>`;
       })
       .join("")}

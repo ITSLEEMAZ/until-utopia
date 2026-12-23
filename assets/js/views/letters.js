@@ -3,7 +3,7 @@ import { S, onChange, addStar, toDate, ts, readOpened } from "../state.js";
 import { $, $$, esc, paras, openSheet, ask, toast, buzz, store, reduceMotion, isDenied } from "../ui.js";
 import { SEALS, WHEN, STAMPS, sealHtml, stampHtml } from "../seals.js";
 import { songRow, pickSong } from "../songs.js";
-import { freshSong, readUses, writeUses, letterUse } from "../recordings.js";
+import { freshSong, forLetter, readUses, writeUses, letterUse } from "../recordings.js";
 import { fmtShort, fmtWhen, fmtLong, inWords, dayKey, addDays, midnightOf, until } from "../time.js";
 import { CAPSULE_DAY } from "../config.js";
 import { db, doc, collection, writeBatch, runTransaction, updateDoc, serverTimestamp, deleteField } from "../fb.js";
@@ -57,12 +57,12 @@ export function update(what) {
 
 function render() {
   store.set("letters-sub", sub);
-  const labels = { in: `From ${S.p.other}`, out: "From you", kept: "Kept", meanwhile: "Meanwhile" };
+  const labels = { in: `From ${S.p.otherHtml}`, out: "From you", kept: "Kept", meanwhile: "Meanwhile" };
   root.innerHTML = `
     <header class="top"><h1 class="page-title">Letters</h1></header>
     <div class="subtabs" role="tablist">
       ${Object.entries(labels)
-        .map(([k, v]) => `<a role="tab" href="#/letters/${k}" class="${k === sub ? "on" : ""}" aria-selected="${k === sub}">${esc(v)}</a>`)
+        .map(([k, v]) => `<a role="tab" href="#/letters/${k}" class="${k === sub ? "on" : ""}" aria-selected="${k === sub}">${v}</a>`)
         .join("")}
     </div>
     <div id="letters-body"></div>`;
@@ -92,21 +92,21 @@ function renderList() {
     html = `<p class="muted">opening the box…</p>`;
   } else if (sub === "in") {
     const list = S.letters.filter((l) => l.to === uid);
-    html = list.length ? `<div class="rows">${list.map((l) => row(l, false)).join("")}</div>` : `<p class="calm muted">Nothing here yet. When ${esc(S.p.other)} writes, it lands here.</p>`;
+    html = list.length ? `<div class="rows">${list.map((l) => row(l, false)).join("")}</div>` : `<p class="calm muted">Nothing here yet. When ${S.p.otherHtml} writes, it lands here.</p>`;
   } else if (sub === "out") {
     const list = S.letters.filter((l) => l.from === uid);
-    html = list.length ? `<div class="rows">${list.map((l) => row(l, true)).join("")}</div>` : `<p class="calm muted">Letters you send live here too.</p>`;
+    html = list.length ? `<div class="rows">${list.map((l) => row(l, true)).join("")}</div>` : `<p class="calm muted">The letters you write live here.</p>`;
   } else if (sub === "kept") {
     const mine = S.letters.filter((l) => l.keptBy && l.keptBy[uid]);
     const theirs = S.letters.filter((l) => l.keptBy && l.keptBy[S.p.otherUid]);
     html = `
       <h2 class="section-title">You kept</h2>
       ${mine.length ? `<div class="rows">${mine.map((l) => row(l, l.from === uid)).join("")}</div>` : `<p class="muted small">Tap ⌂ or "Keep it" on a letter to file it here.</p>`}
-      <h2 class="section-title">${esc(S.p.other)} kept</h2>
+      <h2 class="section-title">${S.p.otherHtml} kept</h2>
       ${theirs.length ? `<div class="rows">${theirs.map((l) => row(l, l.from === uid)).join("")}</div>` : `<p class="muted small">Nothing in this drawer yet.</p>`}`;
   }
-  body.innerHTML = `<button class="btn btn-primary btn-block" id="write">Write a letter</button>${html}`;
-  $("#write", body).onclick = () => writeLetter();
+  body.innerHTML = (sub === "out" ? `<button class="btn btn-primary btn-block" id="write">Write a letter</button>` : "") + html;
+  if (sub === "out") $("#write", body).onclick = () => writeLetter();
   $$("[data-letter]", body).forEach((b) => (b.onclick = () => openLetter(b.dataset.letter)));
 }
 
@@ -153,7 +153,7 @@ async function fetchBody(l) {
 function breakSheet(l) {
   const sheet = openSheet(
     `<div class="envelope-view">
-      <p class="meta">from ${esc(S.p.nameOf(l.from))}</p>
+      <p class="meta from-line">from ${S.p.face(l.from)}${S.p.htmlOf(l.from)}</p>
       <h3 class="sheet-title">${esc(l.title || "a letter")}</h3>
       <div class="envelope">
         <svg class="flap" viewBox="0 0 300 200" preserveAspectRatio="none" aria-hidden="true"><path d="M0 0 L150 124 L300 0" /></svg>
@@ -222,7 +222,7 @@ function showLetter(sheet, l0, content, fresh) {
         <h3 class="letter-title">${esc(l.title || "")}</h3>
         <div class="letter-text">${paras(content.text)}</div>
         ${letterFirstNight(l) ? postmark() : ""}
-        <p class="hand sig">— ${esc(S.p.nameOf(l.from))}</p>
+        <p class="hand sig sig-face"><span>— ${S.p.htmlOf(l.from)}</span>${S.p.face(l.from)}</p>
         ${content.song ? songRow(content.song, { label: "with this song" }) : ""}
       </article>
       ${
@@ -342,9 +342,9 @@ export function writeLetter() {
   let design = null; // null = follow the kind
   const tomorrow = addDays(dayKey(), 1);
   const sheet = openSheet(
-    `<h3 class="sheet-title">A letter for ${esc(S.p.other)}</h3>
+    `<h3 class="sheet-title">A letter for ${S.p.otherHtml}</h3>
      <label class="field">
-       <span>On the envelope <span class="muted">(${esc(S.p.other)} sees this before opening)</span></span>
+       <span>On the envelope <span class="muted">(${S.p.otherHtml} sees this before opening)</span></span>
        <input id="w-title" maxlength="80" autocomplete="off" value="${esc(draft.title)}" placeholder="a title" />
      </label>
      <label class="field">
@@ -438,7 +438,7 @@ export function writeLetter() {
           }),
       );
     } else if (cond === "capsule") {
-      more.innerHTML = `<p class="muted small">Sealed until ${esc(fmtLong(midnightOf(CAPSULE_DAY)))}, at midnight. ${esc(S.p.other)} can't open it before then. You can still reread your own copy.</p>`;
+      more.innerHTML = `<p class="muted small">Sealed until ${esc(fmtLong(midnightOf(CAPSULE_DAY)))}, at midnight. ${S.p.otherHtml} can't open it before then. You can still reread your own copy.</p>`;
     } else more.innerHTML = "";
   };
 
@@ -491,7 +491,7 @@ export function writeLetter() {
     const ref = doc(db, "letters", letterId);
     const put = (w) => {
       w.set(ref, meta);
-      w.set(doc(db, "letters", ref.id, "body", "content"), { text, song: song || null });
+      w.set(doc(db, "letters", ref.id, "body", "content"), { text, song: song ? forLetter(song) : null });
     };
     const meta = {
       from: S.user.uid,

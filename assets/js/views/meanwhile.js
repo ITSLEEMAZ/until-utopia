@@ -38,7 +38,7 @@ export async function mountMeanwhile(container) {
       <div class="card page-card sealed-card">
         <span class="seal" style="--seal:#8a5a3c;--size:38px" aria-hidden="true"><span>◷</span></span>
         <div>
-          <p><b>${esc(S.p.other)}'s page</b></p>
+          <p><b>${S.p.otherHtml}'s page</b></p>
           <p class="muted small">sealed · opens ${esc(inWords(reveal))}</p>
         </div>
       </div>
@@ -115,7 +115,7 @@ async function renderPast(mk) {
     out.push(`
       <details class="fold past-month">
         <summary>${esc(fmtMonth(month))}</summary>
-        ${theirs ? `<div class="page"><p class="meta">${esc(S.p.other)}</p><div class="letter-text">${paras(theirs.text)}</div></div>` : ""}
+        ${theirs ? `<div class="page"><p class="meta">${S.p.otherHtml}</p><div class="letter-text">${paras(theirs.text)}</div></div>` : ""}
         ${mine ? `<div class="page"><p class="meta">you</p><div class="letter-text">${paras(mine.text)}</div></div>` : ""}
       </details>`);
   }

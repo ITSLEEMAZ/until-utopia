@@ -66,12 +66,12 @@ export function lineSheet() {
   let busy = false;
 
   const s = openSheet(
-    `<h3 class="sheet-title">A line for ${esc(who)}</h3>
+    `<h3 class="sheet-title">A line for ${S.p.otherHtml}</h3>
      <form id="hl-form">
        <label class="field"><span class="sr-only">Your line</span><textarea id="hl-text" class="letter-input" rows="3" maxlength="${MAX}" placeholder="something small, for when he wakes up"></textarea></label>
        <p class="muted small" id="hl-when" aria-live="polite">…</p>
        <p class="form-msg" id="hl-msg" role="alert"></p>
-       <button class="btn btn-primary btn-block" id="hl-save" type="submit" disabled>Leave it for ${esc(who)}</button>
+       <button class="btn btn-primary btn-block" id="hl-save" type="submit" disabled>Leave it for ${S.p.otherHtml}</button>
        <button class="link small" id="hl-cancel" type="button" hidden>keep it as it was</button>
      </form>
      <div id="hl-list"></div>`,
@@ -86,8 +86,8 @@ export function lineSheet() {
       editing = null;
       box.value = "";
     }
-    $("#hl-when", s.el).textContent = `Opens for ${who} ${opens(editing || nextFree(waiting))}.`;
-    save.textContent = editing ? "Save the change" : `Leave it for ${who}`;
+    $("#hl-when", s.el).textContent = `Opens for ${S.p.other} ${opens(editing || nextFree(waiting))}.`;
+    save.textContent = editing ? "Save the change" : `Leave it for ${S.p.other}`;
     save.disabled = busy;
     $("#hl-cancel", s.el).hidden = !editing;
     $("#hl-list", s.el).innerHTML = waiting.length

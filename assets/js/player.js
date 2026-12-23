@@ -275,7 +275,7 @@ function setSession(song) {
     for (const a of ["play", "pause", "nexttrack", "seekto", "seekbackward", "seekforward"]) set(a, null);
     return;
   }
-  ms.metadata = new MediaMetadata({ title: song.title, artist: song.artist || "", artwork: song.cover ? [{ src: song.cover }] : [] });
+  ms.metadata = new MediaMetadata({ title: song.title, artist: song.artist || "", artwork: song.cover ? [{ src: song.cover, ...(song.cover.startsWith("data:") ? { sizes: "480x480", type: "image/jpeg" } : {}) }] : [] });
   set("play", () => start());
   set("pause", () => audio.pause());
   set("nexttrack", next ? () => goNext() : null);
@@ -301,10 +301,10 @@ export async function play(song, after = null) {
   next = after;
   $("#player").hidden = false;
   document.body.classList.add("has-player");
-  $("#player-label").innerHTML = `<span>${esc(song.title)}${song.artist ? " — " + esc(song.artist) : ""}</span>${song.rec ? ` <span class="rec-mark">recording</span>` : ""}`;
+  $("#player-label").innerHTML = `<bdi>${esc(song.title)}</bdi>${song.artist ? ` — <bdi>${esc(song.artist)}</bdi>` : ""}`;
   const n = $("#player-next");
   n.hidden = !next;
-  n.innerHTML = next ? `next · <b>${esc(next.title)}</b> <span aria-hidden="true">▸</span>` : "";
+  n.innerHTML = next ? `next · <b><bdi>${esc(next.title)}</bdi></b> <span aria-hidden="true">▸</span>` : "";
   mark(song);
   if (song.rec) await playRec(song, my);
   else {

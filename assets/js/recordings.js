@@ -1,7 +1,9 @@
 /* Maz's recordings: where they live, when Nena can hear them, and loading one to play.
-     recordings/{id}            what a player needs: song, duration, type, size, pieces, ready, availableAt
+     recordings/{id}            what a player needs: song (title, artist, cover), duration, type, size, pieces, ready, availableAt
      recordings/{id}/pieces/{n} the audio itself, in order
      recordingNotes/{id}        only for Maz: name, wave, and `uses` (what it's attached to, and when each opens)
+   The song is Maz's own words and picture. They live only here (a letter's body keeps the title and artist),
+   never in settings or on an envelope.
    availableAt is the earliest of `uses`. Rules keep her out before it, and a locked one
    looks exactly like a missing one. The audio goes through Firestore Lite: plain requests,
    no local cache, so it never pushes letters out of the phone's saved copy. */
@@ -9,6 +11,7 @@ import { S, emit, onChange, readOpened } from "./state.js";
 import { app, db, EMU, doc, collection, getDocs, runTransaction, serverTimestamp } from "./fb.js";
 import { isDenied, store } from "./ui.js";
 import { dayKey, midnightOf } from "./time.js";
+import { okCover } from "./picture.js";
 
 export const MAX_BYTES = 10 * 1024 * 1024;
 const PIECE = 512 * 1024; // the document limit is 1 MiB
@@ -35,7 +38,14 @@ function lite() {
 
 /* ---------------- what a recording is a recording of ---------------- */
 
-const asSong = (id, d) => ({ ...d.song, rec: id });
+const asSong = (id, { song }) => ({ title: song.title, artist: song.artist || "", cover: okCover(song.cover), rec: id });
+
+/** What a letter keeps: enough to name it offline. The picture stays with the recording. */
+export function forLetter(song) {
+  if (!song.rec) return song;
+  const { cover, id, ...rest } = song;
+  return rest;
+}
 
 /** The song of a recording, or null when it's locked or gone (she can't tell which). Throws offline. */
 async function loadSong(id) {
@@ -53,7 +63,7 @@ export async function freshSong(song) {
   if (!song || !song.rec) return song || null;
   try {
     const now = await inTime(loadSong(song.rec), 5000);
-    return now && { ...song, ...now };
+    return now && { ...forLetter(song), ...now };
   } catch {
     return song; // no connection: what the letter remembers
   }
@@ -301,10 +311,11 @@ async function decode(buf) {
     } catch {
       continue;
     }
-    return await new Promise((ok, no) => {
+    const done = new Promise((ok, no) => {
       const p = ctx.decodeAudioData(buf, ok, no);
       if (p && p.catch) p.catch(no);
     });
+    return await inTime(done, 90000);
   }
   throw new Error("no decoder");
 }
@@ -325,15 +336,18 @@ const playable = (url) =>
     a.src = url;
   });
 
-/** Reads a chosen file. Throws with a message he can act on. */
+/** Reads a chosen file. Throws with a message he can act on.
+    What comes back points at the file itself, so nothing big stays in memory. Free `url` when done. */
 export async function checkFile(file) {
   if (file.size > MAX_BYTES) throw problem("big", `This file is too big (${fmtSize(file.size)}). The limit is ${fmtSize(MAX_BYTES)}.`);
   const cant = problem("type", "This file can't be played. Use an .m4a or .mp3 file.");
   if (!/\.(m4a|mp3)$/i.test(file.name)) throw cant;
-  const buf = await file.arrayBuffer();
+  const buf = await file.arrayBuffer().catch(() => {
+    throw problem("type", "This file can't be opened any more. Choose it again.");
+  });
   const type = kindOf(new Uint8Array(buf, 0, Math.min(16, buf.byteLength)));
   if (!type) throw cant;
-  const blob = new Blob([buf], { type });
+  const blob = file.slice(0, file.size, type);
   const url = URL.createObjectURL(blob);
   let sound;
   try {
@@ -359,8 +373,15 @@ export async function checkFile(file) {
 
 /* ---------------- uploading ---------------- */
 
-export let upload = null; // { id, part, cancelled } while one is on its way
+export let upload = null; // { id, part, cancelled, settled } while one is on its way
+/* Uploads this device began and hasn't finished. (It used to be one id, not a list.) */
 const UNFINISHED = "rec-unfinished";
+const unfinished = () => [store.get(UNFINISHED, [])].flat().filter(Boolean);
+const began = (id) => store.set(UNFINISHED, [...unfinished(), id]);
+const settled = (id) => store.set(UNFINISHED, unfinished().filter((x) => x !== id));
+/* On their way or finished since this page opened: a list read a moment ago can still
+   call them unfinished, so the clean-up never touches them. */
+const mine = new Set();
 
 const removeAll = async (id, pieces) => {
   const { m, d } = await inTime(lite(), 30000);
@@ -371,30 +392,58 @@ const removeAll = async (id, pieces) => {
   await inTime(b.commit(), 30000);
 };
 
+/* While a page uploads, it holds a lock with the recording's name; closing the page lets go of it.
+   So another tab can tell "still going" from "left behind". */
+const LOCK = "b2b-upload-";
+const hold = (id) => {
+  let free = () => {};
+  if (navigator.locks) navigator.locks.request(LOCK + id, () => new Promise((ok) => (free = ok))).catch(() => {});
+  return () => free();
+};
+
 /* Left over from an upload that never finished: this device's own at once,
-   anyone else's after an hour. */
-function sweep(list) {
+   anyone else's after an hour. Looks once more before deleting. */
+async function sweep(list) {
+  if (!list.length) return;
+  let held = [];
+  try {
+    held = (await navigator.locks.query()).held.map((l) => l.name);
+  } catch {}
+  const own = unfinished();
   for (const r of list) {
-    if (upload && upload.id === r.id) continue;
-    if (store.get(UNFINISHED, null) !== r.id && r.createdAt && Date.now() - r.createdAt.toMillis() < 36e5) continue;
-    removeAll(r.id, r.pieces).then(() => store.get(UNFINISHED, null) === r.id && store.set(UNFINISHED, null), (e) => console.warn("sweep", e));
+    if (mine.has(r.id) || held.includes(LOCK + r.id)) continue;
+    if (!own.includes(r.id) && r.createdAt && Date.now() - r.createdAt.toMillis() < 36e5) continue;
+    runTransaction(db, async (tx) => {
+      const now = await tx.get(doc(db, "recordings", r.id));
+      if (!now.exists() || now.data().ready) return;
+      for (let n = 0; n < now.data().pieces; n++) tx.delete(doc(db, "recordings", r.id, "pieces", String(n)));
+      tx.delete(doc(db, "recordings", r.id));
+      tx.delete(doc(db, "recordingNotes", r.id));
+    }).then(() => settled(r.id), (e) => console.warn("sweep", e));
   }
 }
 
-/** Saves a checked file. Nothing counts until every piece is there. */
+/** Saves a checked file, one at a time. Nothing counts until every piece is there. */
 export async function saveRecording({ blob, type, duration, wave, song, name }, say = () => {}) {
+  if (upload) throw problem("busy", "Another one is still on its way.");
   const pieces = Math.ceil(blob.size / PIECE);
   const id = doc(collection(db, "recordings")).id;
-  const job = (upload = { id, part: 0, cancelled: false });
+  const user = S.user;
+  let clean;
+  const job = (upload = { id, part: 0, cancelled: false, settled: new Promise((ok) => (clean = ok)) });
   const leaving = (e) => e.preventDefault();
   addEventListener("beforeunload", leaving);
-  store.set(UNFINISHED, id);
+  const letGo = hold(id);
+  mine.add(id);
+  began(id);
+  let tried = false;
   try {
     const { m, d } = await inTime(lite(), 30000);
     const step = async (write) => {
       for (let i = 0; ; i++) {
-        if (job.cancelled) throw problem("cancelled", "cancelled");
+        if (job.cancelled || S.user !== user) throw problem("cancelled", "cancelled");
         try {
+          tried = true;
           return await inTime(write(), 90000);
         } catch (e) {
           if (isDenied(e) || i >= 3) throw e;
@@ -415,19 +464,40 @@ export async function saveRecording({ blob, type, duration, wave, song, name }, 
       say(job.part);
     }
     await step(() => m.updateDoc(m.doc(d, "recordings", id), { ready: true }));
-    store.set(UNFINISHED, null);
+    settled(id);
+    letGo();
+    clean();
     return id;
   } catch (e) {
     // Tried now; if there's no connection, the next look at the list does it.
-    removeAll(id, pieces).then(() => store.set(UNFINISHED, null), () => {});
+    (tried ? removeAll(id, pieces) : Promise.resolve())
+      .then(() => settled(id), () => {})
+      .then(() => {
+        mine.delete(id);
+        letGo();
+        clean();
+      });
     throw e;
   } finally {
     removeEventListener("beforeunload", leaving);
     upload = null;
+    last = Promise.all([last, job.settled]);
   }
 }
 
 export const cancelUpload = () => upload && (upload.cancelled = true);
+
+let last = Promise.resolve(); // the clean-ups still going
+let stops = 0;
+/** Goes up when everything waiting has to stop (signing out). */
+export const uploadStops = () => stops;
+/** Before signing out: stops, and takes away what was half saved while it's still allowed to. */
+export async function stopUploads() {
+  stops++;
+  const now = Promise.all([last, upload && upload.settled]);
+  cancelUpload();
+  await Promise.race([now, later(12000)]);
+}
 
 /* ---------------- words ---------------- */
 

@@ -13,7 +13,8 @@ import {
   connectFirestoreEmulator,
 } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js";
 import { firebaseConfig } from "./firebase-config.js";
-import { UIDS, EMU_UIDS, NAMES } from "./config.js";
+import { UIDS, EMU_UIDS } from "./config.js";
+import { peopleOf } from "./names.js";
 
 const local = ["localhost", "127.0.0.1"].includes(location.hostname);
 const params = new URLSearchParams(location.search);
@@ -52,22 +53,7 @@ if (EMU) {
 const ids = EMU ? EMU_UIDS : UIDS;
 
 /* Who's who, from the signed-in uid. */
-export function people(uid) {
-  const isMaz = uid === ids.maz;
-  const isNena = uid === ids.nena;
-  return {
-    uid,
-    known: isMaz || isNena,
-    isMaz,
-    isNena,
-    me: isMaz ? NAMES.maz : NAMES.nena,
-    otherUid: isMaz ? ids.nena : ids.maz,
-    other: isMaz ? NAMES.nena : NAMES.maz,
-    nameOf: (u) => (u === ids.maz ? NAMES.maz : u === ids.nena ? NAMES.nena : "someone"),
-    mazUid: ids.maz,
-    nenaUid: ids.nena,
-  };
-}
+export const people = (uid) => peopleOf(uid, ids);
 
 export * from "https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js";
 export {

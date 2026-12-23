@@ -2741,6 +2741,23 @@ body.has-sheet.has-player .sheet {
   border: 0;
   background: none;
 }
+.os-state {
+  flex: none;
+  margin-left: auto;
+}
+.pick-row .os-bday {
+  margin-top: 2px;
+  color: var(--accent-text);
+}
+.os-who .link {
+  min-height: 44px;
+}
+#rc-note:empty {
+  display: none;
+}
+[data-choices] {
+  margin: 14px 0;
+}
 .os-back {
   flex: none;
   min-height: 44px;

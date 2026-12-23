@@ -140,6 +140,10 @@ export function hash(str) {
   return h >>> 0;
 }
 
+/** A switch with a name and a line about it. */
+export const toggleRow = (k, label, note, on, off = false) =>
+  `<button type="button" class="toggle-row" role="switch" aria-checked="${on}" data-k="${k}"${off ? " disabled" : ""}><span><b>${esc(label)}</b><small>${esc(note)}</small></span><i class="toggle" aria-hidden="true"></i></button>`;
+
 /** Deterministic pseudo-random numbers from a seed. */
 export function rng(seed) {
   let a = hash(String(seed));

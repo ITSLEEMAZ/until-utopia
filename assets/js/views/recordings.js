@@ -1,12 +1,13 @@
 /* Maz's recordings: adding, changing and deleting them, and choosing one (all of it, or a part).
    The list itself is in "Our songs" (dailysongs.js). */
 import { S } from "../state.js";
-import { $, $$, esc, ask, toast, openSheet, isDenied } from "../ui.js";
+import { $, $$, esc, ask, toast, openSheet, isDenied, toggleRow } from "../ui.js";
 import { okCover, mountPicture, squarePicture, COVER } from "../picture.js";
 import { dayKey, fmtKey } from "../time.js";
 import { pickSong, songRow, coverHtml } from "../songs.js";
 import { RECORDINGS } from "../config.js";
-import { nextTurn, recKey, adderOf } from "../daily.js";
+import { nextTurn, recKey, adderOf, lastOn, withSwitches } from "../daily.js";
+import { saveDaily } from "../dailysave.js";
 import { close as closePlayer, playRange, cue } from "../player.js";
 import {
   listRecordings,
@@ -62,11 +63,13 @@ const cover = (s) => coverHtml({ cover: okCover(s.cover) });
 export function mountUploads(el, { changed = () => {} } = {}) {
   box = el;
   onList = changed;
-  el.innerHTML = `<button class="btn btn-primary" id="rc-add">Add your songs</button><div id="rc-up" class="rc-up" hidden></div>`;
+  el.innerHTML = `<button class="btn btn-primary" id="rc-add">Add your songs</button><div id="rc-up" class="rc-up" hidden></div><p class="small" id="rc-note" role="status"></p>`;
   $("#rc-add", el).onclick = addSheet;
   paintUpload();
   loadList();
 }
+/** Something he should still find when he looks again. */
+const say = (text) => box && box.isConnected && ($("#rc-note", box).textContent = text);
 
 /* What's on its way, or still waiting for him. */
 function paintUpload() {
@@ -158,6 +161,39 @@ function mountDetails(el, song = {}, changed = () => {}) {
   return read;
 }
 
+/* Before it's saved: does it join the daily songs, and is it for her birthday? The second one wins.
+   `items()` is one, or all in the list; `changed` runs after a tap. */
+const choiceHtml = `<div data-choices></div>`;
+const comesUp = (i) => i.on && !i.bday;
+function mountChoices(el, items, changed = () => {}) {
+  const at = $("[data-choices]", el);
+  const paint = () => {
+    const list = items();
+    const many = list.length > 1;
+    const bdays = list.filter((i) => i.bday).length;
+    const ons = list.filter(comesUp).length;
+    const some = (n) => (many && n && n < list.length ? ` Now: ${n} of ${list.length}.` : "");
+    const html =
+      toggleRow("on", many ? "All can come up by themselves" : "Can come up by itself", bdays === list.length ? "Not while it's for her birthday." : `Among the daily songs, from the next day.${some(ons)}`, ons > 0 && ons === list.length - bdays, bdays === list.length) +
+      toggleRow("bday", many ? "All for her birthday" : "For her birthday", `${many ? "They stay" : "It stays"} out of the daily songs. Only you see this.${some(bdays)}`, bdays === list.length);
+    if (at.said === html) return;
+    const focus = at.contains(document.activeElement) && document.activeElement.dataset.k;
+    at.innerHTML = at.said = html;
+    $$("[data-k]", at).forEach(
+      (b) =>
+        (b.onclick = () => {
+          const v = b.getAttribute("aria-checked") !== "true";
+          for (const i of items()) i[b.dataset.k] = v;
+          paint();
+          changed();
+        }),
+    );
+    if (focus) $(`[data-k=${focus}]`, at).focus({ preventScroll: true });
+  };
+  paint();
+  return paint;
+}
+
 const baseName = (f) => f.name.replace(/\.[^.]+$/, "").slice(0, 80);
 const reason = (e) => (e.code ? e.message : "This file can't be played. Use an .m4a or .mp3 file.");
 const NO_COVER = "Its cover couldn't be read, so it has none.";
@@ -196,6 +232,7 @@ function addSheet() {
      <div id="rc-hear"></div>
      ${detailsHtml}
      <label class="field"><span>A name for you <span class="muted">(only you see it)</span></span><input id="rc-name" maxlength="80" autocomplete="off" /></label>
+     ${choiceHtml}
      <p class="form-msg" id="rc-msg" role="alert"></p>
      <button class="btn btn-primary btn-block" id="rc-save" disabled>Save</button>`,
     { label: "Add your songs", onClose: () => (look++, file && URL.revokeObjectURL(file.url)) },
@@ -204,6 +241,8 @@ function addSheet() {
   const msg = $("#rc-msg", el);
   const ready = () => ($("#rc-save", el).disabled = !(file && details.done()));
   const details = mountDetails(el, {}, ready);
+  const choice = { on: true, bday: false };
+  mountChoices(el, () => [choice]);
   let autoName = "";
   $("#rc-file", el).onchange = async (e) => {
     const f = e.target.files[0];
@@ -241,7 +280,7 @@ function addSheet() {
   $("#rc-save", el).onclick = () => {
     if (!navigator.onLine) return void (msg.textContent = NO_NET);
     const { file: f, url, ...got } = file;
-    const item = { ...newItem(f), state: "ok", got, song: details(), name: $("#rc-name", el).value.trim(), back: true, alone: true };
+    const item = { ...newItem(f), ...choice, state: "ok", got, song: details(), name: $("#rc-name", el).value.trim(), back: true, alone: true };
     const b = theBatch() || newBatch();
     b.items.push(item);
     sheet.close();
@@ -256,7 +295,7 @@ const MOST = 30;
 
 /* Chosen files that aren't saved yet: { items, user, stops, reading, run }.
    It outlives its sheet and the admin page, but not the person signed in.
-   An item: { id, file, state, why, got, song, name, note, back }, and its state is
+   An item: { id, file, state, why, got, song, name, note, on, bday, back }, and its state is
    wait → read → ok → save, or bad (the file) or failed (the upload). Saved ones leave the list. */
 let batch = null;
 let review = null; // the open list
@@ -267,7 +306,7 @@ const theBatch = () => {
   return batch;
 };
 const newBatch = () => (batch = { items: [], user: S.user, stops: uploadStops(), reading: 0, run: null });
-const newItem = (file) => ({ id: String(++ids), file, state: "wait", why: "", got: null, song: { title: "", artist: "", cover: "" }, name: baseName(file), note: "" });
+const newItem = (file) => ({ id: String(++ids), file, state: "wait", why: "", got: null, song: { title: "", artist: "", cover: "" }, name: baseName(file), note: "", on: true, bday: false });
 
 /* The same sound: as many bytes, and as long. */
 const same = (a, b) => a.size === b.size && Math.abs(a.duration - b.duration) < 0.1;
@@ -282,6 +321,8 @@ function twinOf(b, item) {
   }
   return "";
 }
+/** Not the ones that can't be played. */
+const usable = (b) => (b.items.some((i) => i.state !== "bad") ? b.items.filter((i) => i.state !== "bad") : b.items);
 const toSave = (b) => b.items.filter((i) => (i.state === "ok" || i.state === "failed") && i.song.title && !twinOf(b, i));
 const recs = (n) => `${n} song${n === 1 ? "" : "s"}`;
 
@@ -326,9 +367,10 @@ function rowHtml(b, i) {
   const doing = { wait: "waiting…", read: "listening to it…", save: "saving…" }[i.state];
   const line = doing || [i.song.artist && `<bdi>${esc(i.song.artist)}</bdi>`, i.got && fmtTime(i.got.duration), fmtSize(i.file.size)].filter(Boolean).join(" · ");
   const why = i.state === "bad" || i.state === "failed" ? i.why : twin ? (twin === "have" ? "Looks like one you already have. Left out." : "Looks like one that's already in this list. Left out.") : i.got && !i.song.title ? "It needs a title. Tap it to add one." : i.note;
+  const plan = !i.got || twin ? "" : i.bday ? "for her birthday" : i.on ? "" : "stays off";
   const act = twin ? `<button class="link small" data-back>put it back</button>` : (i.state === "bad" && !i.tooBig) || i.state === "failed" ? `<button class="link small" data-again>try again</button>` : "";
   const name = (i.state !== "bad" && i.song.title) || i.file.name;
-  return `<div class="rv-line"><button class="pick-row${twin ? " out" : ""}" data-open ${i.got && !b.run ? "" : "disabled"}>${cover(i.song)}<span><b>${esc(name)}</b><small>${line}</small></span></button>${b.run ? "" : `<button class="rv-x" data-x aria-label="Remove ${esc(name)} from the list">×</button>`}</div>${why ? `<p class="rv-why small">${esc(why)} ${b.run ? "" : act}</p>` : ""}`;
+  return `<div class="rv-line"><button class="pick-row${twin ? " out" : ""}" data-open ${i.got && !b.run ? "" : "disabled"}>${cover(i.song)}<span><b>${esc(name)}</b><small>${line}</small>${plan ? `<small class="os-bday">${plan}</small>` : ""}</span></button>${b.run ? "" : `<button class="rv-x" data-x aria-label="Remove ${esc(name)} from the list">×</button>`}</div>${why ? `<p class="rv-why small">${esc(why)} ${b.run ? "" : act}</p>` : ""}`;
 }
 
 function reviewSheet() {
@@ -339,6 +381,7 @@ function reviewSheet() {
      <p class="muted small">Nothing is uploaded yet. Tap one to listen to it or change it.</p>
      <p class="small" id="rv-full" hidden></p>
      <div class="rv-list" id="rv-list"></div>
+     ${choiceHtml}
      <p class="muted small" id="rv-size"></p>
      <p class="form-msg" id="rv-msg" role="alert"></p>
      <button class="btn btn-primary btn-block" id="rv-save" disabled></button>`,
@@ -346,6 +389,7 @@ function reviewSheet() {
   );
   review = sheet;
   const el = sheet.el;
+  sheet.paintChoices = mountChoices(el, () => usable(b), () => paintReview());
   $("#rv-list", el).onclick = (e) => {
     const line = e.target.closest("[data-item]");
     const i = line && b.items.find((x) => x.id === line.dataset.item);
@@ -401,6 +445,7 @@ function paintReview() {
     line.innerHTML = line.said = html;
     if (had) ($("[data-open]:not(:disabled)", line) || $("[data-x]", line))?.focus({ preventScroll: true });
   }
+  review.paintChoices();
   const full = $("#rv-full", el);
   full.hidden = !b.full;
   full.textContent = b.full || "";
@@ -421,6 +466,7 @@ function itemSheet(b, i) {
      <div id="rc-hear"><audio controls preload="metadata" src="${url}"></audio><p class="muted small">${fmtTime(i.got.duration)} · ${fmtSize(i.file.size)}</p>${i.note ? `<p class="small">${i.note}</p>` : ""}</div>
      ${detailsHtml}
      <label class="field"><span>A name for you <span class="muted">(only you see it)</span></span><input id="rc-name" maxlength="80" autocomplete="off" value="${esc(i.name)}" /></label>
+     ${choiceHtml}
      <button class="btn btn-primary btn-block" id="rc-save">Done</button>`,
     { label: "Before it's saved", onClose: () => URL.revokeObjectURL(url) },
   );
@@ -428,8 +474,11 @@ function itemSheet(b, i) {
   $("audio", el).onplay = closePlayer;
   const ready = () => ($("#rc-save", el).disabled = !details.done());
   const details = mountDetails(el, i.song, ready);
+  const choice = { on: i.on, bday: i.bday };
+  mountChoices(el, () => [choice]);
   ready();
   $("#rc-save", el).onclick = () => {
+    Object.assign(i, choice);
     i.song = details();
     i.name = $("#rc-name", el).value.trim();
     if (i.song.cover) i.note = "";
@@ -459,6 +508,8 @@ async function saveItems(items) {
   let failed = 0;
   let why = "";
   let halt = false;
+  const done = []; // { id, item }, the ones that made it
+  say("");
   paintUpload();
   box && $("#rc-up", box).scrollIntoView({ block: "center" });
   const save = async (i) => {
@@ -466,7 +517,8 @@ async function saveItems(items) {
     i.part = 0;
     paintUpload();
     try {
-      await saveRecording({ blob: i.file.slice(0, i.file.size, i.got.type), ...i.got, song: i.song, name: i.name }, (part) => ((i.part = part), paintUpload()));
+      const id = await saveRecording({ blob: i.file.slice(0, i.file.size, i.got.type), ...i.got, song: i.song, name: i.name, birthday: i.bday }, (part) => ((i.part = part), paintUpload()));
+      done.push({ id, item: i });
       run.saved++;
       i.state = "saved";
       b.items = b.items.filter((x) => x !== i);
@@ -489,6 +541,16 @@ async function saveItems(items) {
   }
   await Promise.all(going);
   const { saved } = run;
+  // Into the daily songs, all of them in one go. If that fails they're saved all the same, but off.
+  const joining = done.filter((d) => comesUp(d.item)).map((d) => recKey(d.id));
+  let joined = false;
+  if (joining.length && theBatch() === b)
+    try {
+      await saveDaily((old) => withSwitches(old, Object.fromEntries(joining.map((k) => [k, true]))));
+      joined = true;
+    } catch (e) {
+      console.warn("daily songs", e);
+    }
   removeEventListener("beforeunload", leaving);
   b.run = null;
   if (theBatch() !== b) return paintUpload(); // signed out in the middle
@@ -497,9 +559,16 @@ async function saveItems(items) {
   if (saved === items.length) b.items = b.items.filter((i) => !leftOut.includes(i));
   if (!b.items.length) batch = null;
   const one = items.length === 1;
+  const bdays = done.filter((d) => d.item.bday).length;
+  const how = // what the saved ones do from now on
+    joining.length && !joined ? (saved === 1 ? "It's off for now." : joining.length === saved ? "They're off for now." : `${joining.length} of them are off for now.`)
+    : joined ? (saved === 1 ? "It can come up by itself from tomorrow." : joining.length === saved ? "They can come up by themselves from tomorrow." : `${joining.length} of them can come up by themselves from tomorrow.`)
+    : bdays && bdays === saved ? (saved === 1 ? "It's for her birthday." : "They're for her birthday.")
+    : saved === 1 ? "It's off, so it won't come up by itself." : "They're off, so they won't come up by themselves.";
+  if (joining.length && !joined) say(`${joining.length === 1 ? "Your new song is saved, but it couldn't be switched on. Switch it" : `Your ${joining.length} new songs are saved, but they couldn't be switched on. Switch them`} on in the list below.`);
   toast(
     run.cancelled ? (saved ? `Cancelled. ${recs(saved)} saved.` : "Cancelled. Nothing was kept.")
-    : saved === items.length ? (one ? "Saved. It's off, so it won't come up by itself." : `${recs(saved)} saved. They're off, so they won't come up by themselves.`)
+    : saved === items.length ? (one ? `Saved. ${how}` : `${recs(saved)} saved. ${how}`)
     : one || !saved ? `${why} Nothing was saved; try again from the list.`
     : `${saved} of ${items.length} saved. ${failed && saved + failed < items.length ? why + " " : ""}The rest are still in the list.`,
   );
@@ -546,7 +615,8 @@ export function editSheet(r, by) {
   const sheet = openSheet(
     `<h3 class="sheet-title">Change this song</h3>
      ${songRow(recordingSong(r))}
-     <p class="muted small">${fmtTime(r.duration)} · ${fmtSize(r.size)}${used.length ? ` · used in ${esc(used.join(", "))}` : turn ? "" : " · not used yet"}${turn ? ` · ${turn === dayKey() ? "today's song" : `comes up by itself on ${esc(fmtKey(turn))}`}` : ""}</p>
+     <p class="muted small">${fmtTime(r.duration)} · ${fmtSize(r.size)}${used.length ? ` · used in ${esc(used.join(", "))}` : turn ? "" : " · not used yet"}</p>
+     <p class="muted small" data-turn>${esc(by.turn)}</p>
      ${detailsHtml}
      <label class="field"><span>A name for you <span class="muted">(only you see it)</span></span><input id="rc-name" maxlength="80" autocomplete="off" value="${esc(r.name)}" /></label>
      ${by.html}
@@ -576,6 +646,7 @@ export function editSheet(r, by) {
     const detail = [
       "This is a song you sang. Deleting it is for good; it can't be put back.",
       lossOf(r) || "Nothing uses it.",
+      lastOn([recKey(r.id)]) && "Nothing else is on, so the days go back to songs from the playlist.",
       adderOf(recKey(r.id)) !== "M" && `${S.p.other} added this one. ${S.p.other} isn't told.`,
     ];
     if (!(await ask("Delete this song?", { yes: "Delete it", detail }))) return;

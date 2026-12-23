@@ -1,7 +1,9 @@
 /* Maz's recordings: where they live, when Nena can hear them, and loading one to play.
      recordings/{id}            what a player needs: song (title, artist, cover), duration, type, size, pieces, ready, availableAt
      recordings/{id}/pieces/{n} the audio itself, in order
-     recordingNotes/{id}        only for Maz: name, wave, and `uses` (what it's attached to, and when each opens)
+     recordingNotes/{id}        only for Maz: name, wave, `uses` (what it's attached to, and when each opens),
+                                and `birthday: true` when it's for her birthday
+     recordingNotes/playlist    only for Maz: { birthday: [playlist ids] }, the same mark for the playlist's songs
    The song is Maz's own words and picture. They live only here (a letter's body keeps the title and artist),
    never in settings or on an envelope.
    availableAt is the earliest of `uses`. Rules keep her out before it, and a locked one
@@ -219,6 +221,7 @@ export async function recClip(id, start = 0, end = 0, say) {
 export function forgetRecordings() {
   known.clear();
   asking.clear();
+  marks.clear();
   files.forEach(drop);
   files.clear();
 }
@@ -235,9 +238,13 @@ const NOW = serverTimestamp;
 const isTime = (v) => !!(v && v.toMillis);
 
 /** Inside a transaction, before its writes. null = there's no such recording. */
-export async function readUses(tx, id) {
+export async function readNote(tx, id) {
   const snap = await tx.get(doc(db, "recordingNotes", id));
-  return snap.exists() ? snap.data().uses || {} : null;
+  return snap.exists() ? snap.data() : null;
+}
+export async function readUses(tx, id) {
+  const note = await readNote(tx, id);
+  return note && (note.uses || {});
 }
 
 /** Inside the same transaction as the letter or the date. `add` = { use: Timestamp | "now" }. */
@@ -254,6 +261,27 @@ export function writeUses(tx, id, uses, { add = {}, remove = [] } = {}) {
   tx.update(doc(db, "recordings", id), { availableAt: at });
 }
 
+/* ---------------- songs for her birthday ---------------- */
+
+/* A secret: kept only in recordingNotes, which she can't read, never in settings, on a recording,
+   or in an error she could see. All it does is keep a song from coming up by itself. */
+const marks = new Set(); // keys, as his list was last read
+const PLAYLIST_NOTE = "playlist"; // recordings have ids of 20 letters
+export const isMarked = (key) => marks.has(key);
+export const markedNow = (keys, on) => keys.forEach((k) => (on ? marks.add(k) : marks.delete(k)));
+
+/** Inside a transaction: the marked playlist songs. */
+export async function readMarks(tx) {
+  const note = await readNote(tx, PLAYLIST_NOTE);
+  return (note && note.birthday) || [];
+}
+/** …and marking some, or taking it back. `all`: every marked key afterwards. */
+export function writeMark(tx, keys, on, all) {
+  const isOne = (k) => k.startsWith("rec:");
+  for (const k of keys.filter(isOne)) tx.update(doc(db, "recordingNotes", k.slice(4)), { birthday: on });
+  if (keys.some((k) => !isOne(k))) tx.set(doc(db, "recordingNotes", PLAYLIST_NOTE), { birthday: [...all].filter((k) => !isOne(k)) });
+}
+
 /* ---------------- his list ---------------- */
 
 /** Every finished recording, newest first. */
@@ -261,6 +289,8 @@ export async function listRecordings() {
   const [recs, notes] = await Promise.all([getDocs(collection(db, "recordings")), getDocs(collection(db, "recordingNotes"))]);
   const note = Object.fromEntries(notes.docs.map((d) => [d.id, d.data()]));
   const all = recs.docs.map((d) => ({ id: d.id, ...d.data(), ...(note[d.id] || { name: "", uses: {}, wave: [] }) }));
+  marks.clear();
+  markedNow([...((note[PLAYLIST_NOTE] || {}).birthday || []), ...all.filter((r) => r.birthday).map((r) => "rec:" + r.id)], true);
   sweep(all.filter((r) => !r.ready));
   return all.filter((r) => r.ready).sort((a, b) => (b.createdAt ? b.createdAt.toMillis() : 0) - (a.createdAt ? a.createdAt.toMillis() : 0));
 }
@@ -290,6 +320,7 @@ export async function deleteRecording(id) {
     last: (tx, rec) => wipe(tx, id, rec.exists() ? rec.data().pieces : 0),
   });
   known.delete(id);
+  marks.delete("rec:" + id);
   const f = files.get(id);
   files.delete(id);
   if (f) drop(f);
@@ -507,7 +538,7 @@ export const roomForNext = () => new Promise((ok) => (waiters.push(ok), pump()))
 
 /** Saves a checked file. Several may be on their way: begin each after `roomForNext()`, and they
     keep that order in the list. Nothing counts until every piece is there. */
-export async function saveRecording({ blob, type, duration, wave, song, name }, say = () => {}) {
+export async function saveRecording({ blob, type, duration, wave, song, name, birthday = false }, say = () => {}) {
   const pieces = Math.ceil(blob.size / PIECE);
   const id = doc(collection(db, "recordings")).id;
   const user = S.user;
@@ -585,7 +616,7 @@ export async function saveRecording({ blob, type, duration, wave, song, name }, 
     await step(() => {
       const b = m.writeBatch(d);
       b.set(m.doc(d, "recordings", id), { song, duration, type, size: blob.size, pieces, ready: false, availableAt: null, createdAt: m.serverTimestamp() });
-      b.set(m.doc(d, "recordingNotes", id), { name, uses: {}, wave });
+      b.set(m.doc(d, "recordingNotes", id), { name, uses: {}, wave, ...(birthday ? { birthday: true } : {}) });
       return b.commit();
     });
     const all = Array.from({ length: pieces }, (_, n) => piece({ m, d }, n));

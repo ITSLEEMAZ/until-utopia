@@ -1,6 +1,6 @@
 /* Network-first service worker: always tries the network so updates reach her,
    falls back to the last copy when offline. Firebase traffic is never touched. */
-const CACHE = "b2b-v26";
+const CACHE = "b2b-v27";
 /* Everything the app needs to open without a connection, saved right at the start.
    A new file in assets/js goes in this list too. */
 const MODULES = `
@@ -12,8 +12,8 @@ const SHELL = [
   "./index.html",
   "./manifest.webmanifest",
   "./assets/icons/icon-192.png",
-  "./assets/css/app.css?v=26",
-  "./assets/js/main.js?v=26",
+  "./assets/css/app.css?v=27",
+  "./assets/js/main.js?v=27",
   ...MODULES.trim().split(/\s+/).map((m) => `./assets/js/${m}.js`),
   ...["app", "auth", "firestore"].map((m) => `https://www.gstatic.com/firebasejs/13.5.1/firebase-${m}.js`),
 ];

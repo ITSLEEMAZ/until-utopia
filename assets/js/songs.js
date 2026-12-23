@@ -8,15 +8,16 @@ import { okCover } from "./picture.js";
 import { dayKey } from "./time.js";
 import { MAX_PICKS, pickKey } from "./picks.js";
 import { removedIds, recKey, adderOf } from "./daily.js";
+import { isMarked } from "./recordings.js";
 
 /* Who added each song, as a list. */
 const adders = (key) => (adderOf(key) === "B" ? ["M", "N"] : [adderOf(key)]);
 
 /** The playlist (without what Maz took out) and his recordings as one list, newest first:
-    { key, id | rec, title, artist, cover, by: ["M","N"], fits(filter, words) }. */
+    { key, id | rec, title, artist, cover, by: ["M","N"], bday (for her birthday: only he ever knows), fits(filter, words) }. */
 export function ourSongs(recs = [], { removed = false } = {}) {
   const gone = removedIds();
-  const entry = (e, words) => ({ ...e, fits: (by, q) => (!by || e.by.includes(by)) && words.toLowerCase().includes(q.trim().toLowerCase()) });
+  const entry = (e, words) => ({ ...e, bday: S.p.isMaz && isMarked(e.key), fits: (by, q) => (!by || e.by.includes(by)) && words.toLowerCase().includes(q.trim().toLowerCase()) });
   const list = UNIQUE.filter((s) => gone.has(s.id) === removed)
     .reverse()
     .map((s) => entry({ ...toSong(s), key: s.id, date: s.date, by: adders(s.id) }, `${s.title} ${s.artist}`));
@@ -39,7 +40,7 @@ export const adderHtml = (s, word = "added by") =>
   `<small class="by"><span class="sr-only">${word}</span>${s.by.map((k) => `<span class="by-one">${S.p.face(uidOf(k))}${S.p.htmlOf(uidOf(k))}</span>`).join(`<span class="sr-only">and</span>`)}</small>`;
 
 /** Everything a list row says about a song. */
-export const rowText = (s) => `${coverHtml(s)}<span class="pick-text"><b>${esc(s.title)}</b>${underTitle(s)}${adderHtml(s)}</span>`;
+export const rowText = (s) => `${coverHtml(s)}<span class="pick-text"><b>${esc(s.title)}</b>${underTitle(s)}${adderHtml(s)}${s.bday ? `<small class="os-bday">for her birthday</small>` : ""}</span>`;
 
 /** Him, her or both, to choose from. `now`: "M", "N", "B" or "" (not the same for all). */
 export const adderChoice = (now) => `

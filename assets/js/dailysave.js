@@ -6,8 +6,8 @@
 import { S } from "./state.js";
 import { db, doc, runTransaction, Timestamp } from "./fb.js";
 import { dayKey, midnightOf } from "./time.js";
-import { withoutRec, recDays, recsIn, picksOf } from "./daily.js";
-import { readUses, writeUses, dayUse, LIST_USE } from "./recordings.js";
+import { withoutRec, recDays, recsIn, picksOf, settled, isRec, recId, recKey } from "./daily.js";
+import { readNote, writeUses, dayUse, LIST_USE, readMarks, writeMark, markedNow } from "./recordings.js";
 
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 const ms = (t) => (t && t.toMillis ? t.toMillis() : NaN);
@@ -27,17 +27,23 @@ export function usesFor(id, uses, daily, days, today = dayKey()) {
 }
 
 /** Reads the newest copy, changes it, writes only this one field. Needs a connection.
-    `drop`: a recording being deleted; `first(tx)` reads and `last(tx, got)` writes go along. */
-export function saveDaily(change, { drop = "", first = null, last = null } = {}) {
+    `drop`: a recording being deleted; `first(tx)` reads and `last(tx, got)` writes go along.
+    `mark`: { keys, on } songs that are for her birthday, or not any more. */
+export function saveDaily(change, { drop = "", first = null, last = null, mark = null } = {}) {
   const ref = doc(db, "settings", "main");
+  let marks;
   return runTransaction(db, async (tx) => {
     const snap = await tx.get(ref);
     const got = first && (await first(tx));
     const old = (snap.exists() && snap.data().dailySongs) || {};
     let next = change(old);
     if (drop) next = withoutRec(next, drop);
-    const ids = [...new Set([...recsIn(old), ...recsIn(next)])].filter((id) => id !== drop);
-    const uses = new Map(await Promise.all(ids.map(async (id) => [id, await readUses(tx, id)])));
+    const ids = [...new Set([...recsIn(old), ...recsIn(next), ...(mark ? mark.keys.filter(isRec).map(recId) : [])])].filter((id) => id !== drop);
+    const [list, ...notes] = await Promise.all([readMarks(tx), ...ids.map((id) => readNote(tx, id))]);
+    const uses = new Map(ids.map((id, i) => [id, notes[i] && (notes[i].uses || {})]));
+    // Read here, not from what this page remembers: another device may have marked one.
+    marks = new Set([...list, ...ids.filter((id, i) => notes[i] && notes[i].birthday).map(recKey)]);
+    if (mark) for (const k of mark.keys) mark.on ? marks.add(k) : marks.delete(k);
     // Deleted some other way: it can't take a turn.
     for (const id of ids)
       if (!uses.get(id)) {
@@ -45,6 +51,7 @@ export function saveDaily(change, { drop = "", first = null, last = null } = {})
         if (days(next) > days(old)) throw new Error("recording gone");
         next = withoutRec(next, id);
       }
+    next = settled(next, { marked: marks });
     const days = recDays(next);
     if (!same(old, next)) tx.set(ref, { dailySongs: next }, { mergeFields: ["dailySongs"] });
     for (const id of ids) {
@@ -52,11 +59,13 @@ export function saveDaily(change, { drop = "", first = null, last = null } = {})
       const todo = has && usesFor(id, has, next, days);
       if (todo) writeUses(tx, id, has, todo);
     }
+    if (mark) writeMark(tx, mark.keys.filter((k) => !isRec(k) || uses.get(recId(k))), mark.on, marks);
     if (last) last(tx, got);
     return next;
   }).then((next) => {
     // Shown at once; the live copy says the same a moment later.
     if (S.settings) S.settings = { ...S.settings, dailySongs: next };
+    if (mark) markedNow(mark.keys, mark.on);
     return next;
   });
 }

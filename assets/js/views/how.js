@@ -6,7 +6,7 @@ const lines = () => [
   "To write a letter, open Letters, then “From you”.",
   "Letters don't need an answer. If one stays with you, press a stamp on it.",
   "A star means “thinking of you”. One tap is enough.",
-  `The song of the day is ${S.p.isNena ? "yours" : S.p.other + "'s"} to pick.`,
+  `The songs of the day are ${S.p.isNena ? "yours" : S.p.other + "'s"} to pick.`,
   "Someday is for the life we're waiting for. Add to it whenever.",
   "Meanwhile is one page each about your month. Both open together on the 1st.",
   "Quiet days are fine. Nothing here is late.",

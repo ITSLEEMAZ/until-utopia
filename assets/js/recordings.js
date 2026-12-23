@@ -14,7 +14,7 @@ import { dayKey, midnightOf } from "./time.js";
 import { okCover } from "./picture.js";
 
 export const MAX_BYTES = 10 * 1024 * 1024;
-const PIECE = 512 * 1024; // the document limit is 1 MiB
+const PIECE = 864 * 1024; // the rules allow 900000 bytes. Older ones were cut at 512 KiB: always go by `pieces`
 const WAVE = 160;
 
 const later = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -304,6 +304,27 @@ const kindOf = (b) => {
   return null;
 };
 
+/* Decoding is what fills a phone's memory. Several small files may do it together, but never
+   more at once than one file of the biggest size could already ask for. */
+let decoding = 0; // bytes
+const wanting = [];
+const letIn = () => {
+  while (wanting.length && (!decoding || decoding + wanting[0].size <= MAX_BYTES)) {
+    const w = wanting.shift();
+    decoding += w.size;
+    w.go();
+  }
+};
+async function inMemory(size, work) {
+  await new Promise((go) => (wanting.push({ size, go }), letIn()));
+  try {
+    return await work();
+  } finally {
+    decoding -= size;
+    letIn();
+  }
+}
+
 async function decode(buf) {
   const Off = window.OfflineAudioContext || window.webkitOfflineAudioContext;
   // A low rate is enough for a wave and keeps a long file small in memory.
@@ -323,17 +344,19 @@ async function decode(buf) {
   throw new Error("no decoder");
 }
 
-const playable = (url) =>
+/* Asked while it's being decoded (`sound`), so it rarely costs any time of its own. */
+const playable = (url, sound) =>
   new Promise((ok) => {
     const a = new Audio();
     a.preload = "metadata";
+    let t = 0;
     const end = (v) => {
       clearTimeout(t);
       a.removeAttribute("src");
       ok(v);
     };
     // Some phones don't load anything before a tap: decoding is the real check.
-    const t = setTimeout(() => end(true), 4000);
+    sound.then(() => (t = setTimeout(() => end(true), 1000)), () => end(false));
     a.onloadedmetadata = () => end(true);
     a.onerror = () => end(false);
     a.src = url;
@@ -345,18 +368,25 @@ export async function checkFile(file) {
   if (file.size > MAX_BYTES) throw problem("big", `This file is too big (${fmtSize(file.size)}). The limit is ${fmtSize(MAX_BYTES)}.`);
   const cant = problem("type", "This file can't be played. Use an .m4a or .mp3 file.");
   if (!/\.(m4a|mp3)$/i.test(file.name)) throw cant;
-  const buf = await file.arrayBuffer().catch(() => {
-    throw problem("type", "This file can't be opened any more. Choose it again.");
+  let type, blob, url, sound, plays;
+  await inMemory(file.size, async () => {
+    const buf = await file.arrayBuffer().catch(() => {
+      throw problem("type", "This file can't be opened any more. Choose it again.");
+    });
+    type = kindOf(new Uint8Array(buf, 0, Math.min(16, buf.byteLength)));
+    if (!type) throw cant;
+    blob = file.slice(0, file.size, type);
+    url = URL.createObjectURL(blob);
+    const decoded = decode(buf); // empties buf
+    plays = playable(url, decoded);
+    try {
+      sound = await decoded;
+    } catch {
+      URL.revokeObjectURL(url);
+      throw cant;
+    }
   });
-  const type = kindOf(new Uint8Array(buf, 0, Math.min(16, buf.byteLength)));
-  if (!type) throw cant;
-  const blob = file.slice(0, file.size, type);
-  const url = URL.createObjectURL(blob);
-  let sound;
-  try {
-    sound = await decode(buf); // empties buf
-    if (!(await playable(url))) throw cant;
-  } catch {
+  if (!(await plays)) {
     URL.revokeObjectURL(url);
     throw cant;
   }
@@ -376,7 +406,13 @@ export async function checkFile(file) {
 
 /* ---------------- uploading ---------------- */
 
-export let upload = null; // { id, part, cancelled, settled } while one is on its way
+/* Every song on its way: { id, over, queued, last, stop, sending, settled }.
+     over     nothing more of it may be sent (cancelled, failed, signed out)
+     queued   its pieces are in the queue
+     last     only "it's complete" is still being said: a cancel waits for the answer
+     sending  its writes that haven't come back, also ones we stopped waiting for
+     settled  a promise: saved, or cleaned up */
+const uploads = new Set();
 /* Uploads this device began and hasn't finished. (It used to be one id, not a list.) */
 const UNFINISHED = "rec-unfinished";
 const unfinished = () => [store.get(UNFINISHED, [])].flat().filter(Boolean);
@@ -426,54 +462,151 @@ async function sweep(list) {
   }
 }
 
-/** Saves a checked file, one at a time. Nothing counts until every piece is there. */
+/* One queue for the pieces of all songs, with a few on the road at once. More when it goes well,
+   half when one fails, one less when they get slow (then they only share the same connection). */
+const MOST = 6;
+const SLOW = 20000;
+let places = 4;
+let taken = 0;
+let well = 0;
+let lessAt = 0;
+const queue = []; // { job, go, no }
+let waiters = [];
+function pump() {
+  for (let i = queue.length; i--; ) if (queue[i].job.over) queue.splice(i, 1)[0].no(problem("cancelled", "cancelled"));
+  while (taken < places && queue.length) {
+    taken++;
+    queue.shift().go();
+  }
+  // Room for the next song: everything of the others is in the queue, and that's nearly empty.
+  if (queue.length < places && ![...uploads].some((j) => !j.queued)) {
+    waiters.forEach((ok) => ok());
+    waiters = [];
+  }
+}
+const place = (job, again) => new Promise((go, no) => (queue[again ? "unshift" : "push"]({ job, go, no }), pump()));
+function leave(began, how) {
+  taken--;
+  const now = performance.now();
+  if (how === "failed" || (how === "ok" && now - began > SLOW)) {
+    well = 0;
+    // Those that were on the road together count once.
+    if (began >= lessAt) {
+      places = Math.max(1, how === "failed" ? places >> 1 : places - 1);
+      lessAt = now;
+    }
+  } else if (how === "ok" && ++well >= places && places < MOST) {
+    places++;
+    well = 0;
+  }
+  pump();
+}
+
+/** When the next song can begin, so the connection never stands still between two. */
+export const roomForNext = () => new Promise((ok) => (waiters.push(ok), pump()));
+
+/** Saves a checked file. Several may be on their way: begin each after `roomForNext()`, and they
+    keep that order in the list. Nothing counts until every piece is there. */
 export async function saveRecording({ blob, type, duration, wave, song, name }, say = () => {}) {
-  if (upload) throw problem("busy", "Another one is still on its way.");
   const pieces = Math.ceil(blob.size / PIECE);
   const id = doc(collection(db, "recordings")).id;
   const user = S.user;
-  let clean;
-  const job = (upload = { id, part: 0, cancelled: false, settled: new Promise((ok) => (clean = ok)) });
+  let clean, stop;
+  const stopped = new Promise((_, no) => (stop = () => no(problem("cancelled", "cancelled"))));
+  const job = { id, over: false, queued: false, last: false, sending: new Set(), settled: new Promise((ok) => (clean = ok)) };
+  job.stop = () => {
+    job.over = true;
+    if (!job.last) stop();
+  };
+  uploads.add(job);
   const leaving = (e) => e.preventDefault();
   addEventListener("beforeunload", leaving);
   const letGo = hold(id);
   mine.add(id);
   began(id);
   let tried = false;
-  try {
-    const { m, d } = await inTime(lite(), 30000);
-    const step = async (write) => {
-      for (let i = 0; ; i++) {
-        if (job.cancelled || S.user !== user) throw problem("cancelled", "cancelled");
-        try {
-          tried = true;
-          return await inTime(write(), 90000);
-        } catch (e) {
-          if (isDenied(e) || i >= 3) throw e;
-          await later(1000 * 2 ** i);
-        }
+  const send = (write, ms) => {
+    if (job.over || S.user !== user) throw problem("cancelled", "cancelled");
+    tried = true;
+    const w = write();
+    const back = () => job.sending.delete(w);
+    job.sending.add(w);
+    w.then(back, back);
+    return inTime(w, ms);
+  };
+  const again = async (e, i) => {
+    if (job.over || e.code === "cancelled" || isDenied(e) || i >= 3) throw e;
+    await later(1000 * 2 ** i);
+  };
+  const step = async (write) => {
+    for (let i = 0; ; i++) {
+      try {
+        return await send(write, 90000);
+      } catch (e) {
+        await again(e, i);
       }
-    };
+    }
+  };
+  let sent = 0;
+  const piece = async ({ m, d }, n) => {
+    const part = blob.slice(n * PIECE, (n + 1) * PIECE);
+    for (let i = 0; ; i++) {
+      await place(job, i > 0);
+      const start = performance.now();
+      let how = "";
+      try {
+        const bytes = await part.arrayBuffer().catch((e) => {
+          job.over = true; // the file is gone: asking again won't help
+          throw e;
+        });
+        const at = m.doc(d, "recordings", id, "pieces", String(n));
+        const write = () => m.setDoc(at, { data: m.Bytes.fromUint8Array(new Uint8Array(bytes)) });
+        try {
+          await send(write, 160000);
+          how = "ok";
+        } catch (e) {
+          if (e.code !== "cancelled") how = "failed";
+          throw e;
+        }
+      } catch (e) {
+        leave(start, how);
+        await again(e, i);
+        continue;
+      }
+      leave(start, how);
+      sent += part.size;
+      if (!job.over) say(sent / blob.size);
+      return;
+    }
+  };
+  const work = async () => {
+    const { m, d } = await inTime(lite(), 30000);
+    // First, and answered before the next song begins: its time is its place in the list.
     await step(() => {
       const b = m.writeBatch(d);
       b.set(m.doc(d, "recordings", id), { song, duration, type, size: blob.size, pieces, ready: false, availableAt: null, createdAt: m.serverTimestamp() });
       b.set(m.doc(d, "recordingNotes", id), { name, uses: {}, wave });
       return b.commit();
     });
-    for (let n = 0; n < pieces; n++) {
-      const bytes = new Uint8Array(await blob.slice(n * PIECE, (n + 1) * PIECE).arrayBuffer());
-      await step(() => m.setDoc(m.doc(d, "recordings", id, "pieces", String(n)), { data: m.Bytes.fromUint8Array(bytes) }));
-      job.part = (n + 1) / pieces;
-      say(job.part);
-    }
+    const all = Array.from({ length: pieces }, (_, n) => piece({ m, d }, n));
+    job.queued = true;
+    pump();
+    await Promise.all(all);
+    job.last = !job.over;
     await step(() => m.updateDoc(m.doc(d, "recordings", id), { ready: true }));
+  };
+  try {
+    await Promise.race([work(), stopped]);
     settled(id);
     letGo();
     clean();
     return id;
   } catch (e) {
-    // Tried now; if there's no connection, the next look at the list does it.
-    (tried ? removeAll(id, pieces) : Promise.resolve())
+    job.over = true;
+    // Tried now; if there's no connection, the next look at the list does it. Not before everything
+    // sent has come back: a piece that lands after the clean-up would stay for ever, unseen.
+    Promise.allSettled([...job.sending])
+      .then(() => tried && removeAll(id, pieces))
       .then(() => settled(id), () => {})
       .then(() => {
         mine.delete(id);
@@ -483,12 +616,13 @@ export async function saveRecording({ blob, type, duration, wave, song, name }, 
     throw e;
   } finally {
     removeEventListener("beforeunload", leaving);
-    upload = null;
+    uploads.delete(job);
     last = Promise.all([last, job.settled]);
+    pump(); // drops what's left of it from the queue
   }
 }
 
-export const cancelUpload = () => upload && (upload.cancelled = true);
+export const cancelUploads = () => [...uploads].forEach((j) => j.stop());
 
 let last = Promise.resolve(); // the clean-ups still going
 let stops = 0;
@@ -497,8 +631,8 @@ export const uploadStops = () => stops;
 /** Before signing out: stops, and takes away what was half saved while it's still allowed to. */
 export async function stopUploads() {
   stops++;
-  const now = Promise.all([last, upload && upload.settled]);
-  cancelUpload();
+  const now = Promise.all([last, ...[...uploads].map((j) => j.settled)]);
+  cancelUploads();
   await Promise.race([now, later(12000)]);
 }
 

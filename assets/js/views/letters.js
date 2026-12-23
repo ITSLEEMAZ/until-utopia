@@ -527,7 +527,7 @@ export function writeLetter() {
     } catch (e) {
       console.warn(e);
       btn.disabled = false;
-      msg.textContent = e.message === "recording gone" ? "That recording isn't there any more. Remove it or choose another song." : "It didn't send. Your letter is saved here; try again.";
+      msg.textContent = e.message === "recording gone" ? "That song isn't there any more. Remove it or choose another one." : "It didn't send. Your letter is saved here; try again.";
     }
   };
   void until;

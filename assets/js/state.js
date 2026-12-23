@@ -4,6 +4,7 @@ import { db, doc, collection, onSnapshot, getDoc, getDocFromServer, setDoc, serv
 import { dayKey, midnightOf } from "./time.js";
 import { DEFAULT_LAUNCH } from "./config.js";
 import { isDenied } from "./ui.js";
+import { herPicks, forSongOfDay } from "./picks.js";
 import { takeProfiles, plainName, avatarOf } from "./names.js";
 
 export const S = {
@@ -283,10 +284,18 @@ export async function markPresence() {
   }
 }
 
-/** Save the song for a day (Nena). It either saves now or says no: nothing is sent late. */
-export async function setSong(day, song) {
+/** What she picked for a day, as it is now. Throws when it can't be known: saving would lose the others. */
+export async function picksFor(day) {
+  if (!navigator.onLine) throw new Error("offline");
+  const snap = await Promise.race([getDoc(doc(db, "songOfDay", day)), new Promise((_, no) => setTimeout(() => no(new Error("no answer")), 8000))]);
+  return snap.exists() ? herPicks(snap.data()) : [];
+}
+
+/** Save the songs for a day (Nena). It either saves now or says no: nothing is sent late. */
+export async function setSongs(day, songs) {
   if (!navigator.onLine) return false;
-  const data = { song, by: S.user.uid, at: serverTimestamp() };
+  const picks = forSongOfDay(songs);
+  const data = { ...picks, by: S.user.uid, at: serverTimestamp() };
   try {
     await Promise.race([
       runTransaction(db, async (tx) => void tx.set(doc(db, "songOfDay", day), data)),
@@ -296,7 +305,8 @@ export async function setSong(day, song) {
     console.warn("song", e);
     return false;
   }
-  if (day === S.today) S.songOfDay = { song, by: S.user.uid };
+  getDoc(doc(db, "songOfDay", day)).catch(() => {}); // a transaction leaves no copy on the phone: without a connection it would be missing
+  if (day === S.today) S.songOfDay = { ...picks, by: S.user.uid };
   return true;
 }
 

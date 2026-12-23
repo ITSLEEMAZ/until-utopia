@@ -2,22 +2,47 @@
      order    what's on, in playing order: playlist ids, and recordings as "rec:<id>"
      start    the day order[0] plays ("YYYY-MM-DD")
      before   { order, start } in force until `start`, so a change waits for tomorrow
-     dates    { day: song } set by hand; a recording is only { rec: id }, so nothing names it early
+     dates    { day: song } set by hand; a recording is only { rec: id }, so nothing names it early.
+              More than one: the first is there as always, the others are in its `more`
      seen     { id: day } when a song last came up, so a new order can keep its distance
      removed  playlist ids Maz took out of the pickers and the order
+     addedBy  { key: "N" | "M" | "B" (both) } only where it isn't what it was to begin with
    Everything follows from the day and this data, so both phones agree, offline too.
    A recording that can't be read gives way to a playlist song that also follows from the day. */
 import { S } from "./state.js";
-import { UNIQUE, toSong } from "./playlist.js";
+import { PLAYLIST, UNIQUE, toSong } from "./playlist.js";
 import { addDays, dayKey } from "./time.js";
 import { rng } from "./ui.js";
 import { recSong } from "./recordings.js";
+import { recKey, isRec, recId, pickKey, picksOf, toSaved, herPicks } from "./picks.js";
 
 const byId = new Map(UNIQUE.map((s) => [s.id, s]));
 
-export const recKey = (id) => "rec:" + id;
-export const isRec = (key) => typeof key === "string" && /^rec:./.test(key);
-export const recId = (key) => key.slice(4);
+export { recKey, isRec, recId, picksOf };
+
+/* ---------------- who added a song ---------------- */
+
+const byWhom = new Map();
+for (const s of PLAYLIST) byWhom.set(s.id, byWhom.has(s.id) && byWhom.get(s.id) !== s.by ? "B" : s.by);
+const firstAdder = (key) => (isRec(key) ? "M" : byWhom.get(key));
+
+/** "N", "M" or "B" (both). It never has a say in which song comes up. */
+export function adderOf(key, daily = saved()) {
+  const v = daily.addedBy && daily.addedBy[key];
+  return ["N", "M", "B"].includes(v) ? v : firstAdder(key);
+}
+
+/** The same data with some songs added by someone else. */
+export function withAdder(daily, keys, who) {
+  const addedBy = { ...(daily.addedBy || {}) };
+  for (const key of keys) {
+    if (!firstAdder(key)) continue;
+    if (firstAdder(key) === who) delete addedBy[key];
+    else addedBy[key] = who;
+  }
+  const { addedBy: was, ...next } = daily;
+  return Object.keys(addedBy).length ? { ...next, addedBy } : next;
+}
 
 /* Until Maz saves a list: every song, in one fixed shuffle. */
 export const BUILT_IN = (() => {
@@ -61,7 +86,11 @@ function insteadOf(list, i) {
 const saved = () => (S.settings && S.settings.dailySongs) || {};
 const song = (key) => (isRec(key) ? { rec: recId(key) } : toSong(byId.get(key)));
 
-export const setSongOn = (day, daily = saved()) => (daily.dates && daily.dates[day]) || null;
+/* ---------------- the songs someone picked for a day ---------------- */
+
+/** What Maz set for a day. */
+export const setSongsOn = (day, daily = saved()) => picksOf(daily.dates && daily.dates[day]);
+
 /** The list's song: a playlist song, or { rec: id }. */
 export const listSongOn = (day, daily = saved()) => song(at(orderOn(day, daily), day));
 /** The playlist song for a day whose recording can't be read. */
@@ -71,23 +100,26 @@ export function fallbackOn(day, daily = saved()) {
 }
 
 /** Today's songs, in the order this person hears them: the other's first, then their own.
-    [{ song, by: "nena" | "maz" | "list" }], or null while a recording is being looked up. */
+    [{ song, by: ["M", "N"], who picked it; [] = the list }], or null while a recording is being looked up. */
 export function todaysQueue() {
   const day = dayKey();
-  const hers = (S.today === day && S.songOfDay && S.songOfDay.song) || null;
-  let his = setSongOn(day);
-  if (his && his.rec) his = recSong(his.rec);
-  if (his === undefined) return null;
-  const queue = [];
-  if (his) queue.push({ song: his, by: "maz" });
-  // The same song from both is one song.
-  if (hers && his && !his.rec && his.id === hers.id) queue.pop();
-  if (hers) queue[S.p.isNena ? "push" : "unshift"]({ song: hers, by: "nena" });
+  const hers = S.today === day ? herPicks(S.songOfDay) : [];
+  const his = setSongsOn(day).map((s) => (s.rec ? recSong(s.rec) : s));
+  if (his.includes(undefined)) return null;
+  const maz = his.filter(Boolean).map((song) => ({ song, by: ["M"] }));
+  const nena = hers.map((song) => ({ song, by: ["N"] }));
+  const [queue, after] = S.p.isNena ? [maz, nena] : [nena, maz];
+  for (const q of after) {
+    // The same song from both is one song.
+    const twin = queue.find((x) => pickKey(x.song) === pickKey(q.song));
+    if (twin) twin.by = ["M", "N"];
+    else queue.push(q);
+  }
   if (queue.length) return queue;
   let own = listSongOn(day);
   if (own.rec) own = recSong(own.rec);
   if (own === undefined) return null;
-  return [{ song: own || fallbackOn(day), by: "list" }];
+  return [{ song: own || fallbackOn(day), by: [] }];
 }
 
 /* ---------------- changing it (Maz) ---------------- */
@@ -136,9 +168,10 @@ export function withSwitches(daily, switches, today = dayKey()) {
   return { ...daily, order, start: tomorrow, before: base, seen };
 }
 
-/** The same data with a song set for a day (null takes it away). Past days are dropped. */
-export function withDate(daily, day, song, today = dayKey()) {
-  const dates = Object.fromEntries(Object.entries({ ...(daily.dates || {}), [day]: song }).filter(([k, v]) => v && k >= today));
+/** The same data with songs set for a day (none takes them away). Past days are dropped. */
+export function withDate(daily, day, songs, today = dayKey()) {
+  const list = [songs].flat().filter(Boolean);
+  const dates = Object.fromEntries(Object.entries({ ...(daily.dates || {}), [day]: list.length ? toSaved(list) : null }).filter(([k, v]) => v && k >= today));
   return { ...daily, dates };
 }
 
@@ -157,7 +190,10 @@ export const withBack = (daily, id) => ({ ...daily, removed: (daily.removed || [
 export function withoutRec(daily, id, today = dayKey()) {
   const key = recKey(id);
   let next = daily;
-  if (Object.values(daily.dates || {}).some((s) => s.rec === id)) next = { ...next, dates: Object.fromEntries(Object.entries(daily.dates).filter(([, s]) => s.rec !== id)) };
+  const has = (v) => picksOf(v).some((s) => s.rec === id);
+  // The others of that day stay, in their order.
+  if (Object.values(daily.dates || {}).some(has))
+    next = { ...next, dates: Object.fromEntries(Object.entries(daily.dates).map(([day, v]) => [day, has(v) ? toSaved(picksOf(v).filter((s) => s.rec !== id)) : v]).filter(([, v]) => v)) };
   const base = orderOn(today, daily);
   if (orderOn(addDays(today, 1), daily).order.includes(key)) next = withSwitches(next, { [key]: false }, today);
   if (at(base, today) === key) {
@@ -169,7 +205,7 @@ export function withoutRec(daily, id, today = dayKey()) {
     const { [key]: was, ...seen } = next.seen;
     next = { ...next, seen };
   }
-  return next;
+  return next.addedBy && next.addedBy[key] ? withAdder(next, [key], firstAdder(key)) : next;
 }
 
 /** The first day, from today on, that each recording in the order comes up by itself: { id: day }.
@@ -178,7 +214,7 @@ export function recDays(daily, today = dayKey()) {
   const found = {};
   const tomorrow = addDays(today, 1);
   const now = at(orderOn(today, daily), today);
-  if (isRec(now) && !setSongOn(today, daily)) found[recId(now)] = today;
+  if (isRec(now) && !setSongsOn(today, daily).length) found[recId(now)] = today;
   const list = orderOn(tomorrow, daily);
   const n = list.order.length;
   const first = place(list, tomorrow);
@@ -186,7 +222,7 @@ export function recDays(daily, today = dayKey()) {
     const key = list.order[(first + i) % n];
     if (!isRec(key) || found[recId(key)]) continue;
     let day = addDays(tomorrow, i);
-    while (setSongOn(day, daily)) day = addDays(day, n);
+    while (setSongsOn(day, daily).length) day = addDays(day, n);
     found[recId(key)] = day;
   }
   return found;
@@ -195,12 +231,12 @@ export function recDays(daily, today = dayKey()) {
 /** The next day a song comes up by itself, or "" when it doesn't. */
 export function nextTurn(key, daily = saved(), today = dayKey()) {
   const most = orderOn(addDays(today, 1), daily).order.length + Object.keys(daily.dates || {}).length * 2 + 1;
-  for (let i = 0, day = today; i <= most; i++, day = addDays(day, 1)) if (at(orderOn(day, daily), day) === key && !setSongOn(day, daily)) return day;
+  for (let i = 0, day = today; i <= most; i++, day = addDays(day, 1)) if (at(orderOn(day, daily), day) === key && !setSongsOn(day, daily).length) return day;
   return "";
 }
 
 /** Every recording this data mentions. */
 export function recsIn(daily) {
   const orders = [daily.order, daily.before && daily.before.order].flatMap((o) => (Array.isArray(o) ? o.filter(isRec).map(recId) : []));
-  return [...new Set([...orders, ...Object.values(daily.dates || {}).map((s) => s && s.rec)])].filter(Boolean);
+  return [...new Set([...orders, ...Object.values(daily.dates || {}).flatMap(picksOf).map((s) => s.rec), ...Object.keys(daily.addedBy || {}).filter(isRec).map(recId)])].filter(Boolean);
 }

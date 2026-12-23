@@ -1,14 +1,13 @@
 /* The wait and the opening: countdown screen, the midnight moment, and the
    "keep it on your Home Screen" help. Nothing personal in here (public repo). */
-import { S, onChange, launchAt, addStar, setSong } from "../state.js";
+import { S, onChange, launchAt, addStar, picksFor, setSongs } from "../state.js";
 import { $, $$, esc, buzz, openSheet, reduceMotion, toast } from "../ui.js";
 import { until, dayKey, midnightOf } from "../time.js";
-import { queueCard, pickSong } from "../songs.js";
+import { queueCard, pickSongs } from "../songs.js";
 import { todaysQueue } from "../daily.js";
 import { remark } from "../player.js";
 import { metToday } from "../sky.js";
 import { lineSheet } from "../herlines.js";
-import { db, doc, getDoc } from "../fb.js";
 import { doorHour, openDoor } from "../door.js";
 import { sealHtml } from "../seals.js";
 import { canInstall, insideOtherApp } from "../device.js";
@@ -23,7 +22,7 @@ const CLUES = [
   "there's a sky. you've been filling it.",
   "there's a list in here that takes years to finish.",
   "one line, every midnight.",
-  "you get to choose the song.",
+  "you get to choose the songs.",
   "some things inside only open when you need them.",
   "it isn't a chat. nothing in here is waiting for a reply.",
   "every record has two sides. this one is the third.",
@@ -72,7 +71,7 @@ export function mountCountdown(el, { onOpen, settings, back, backLabel = "back t
       ${canAsk() && !back ? `<button class="btn btn-quiet btn-block" id="cd-bell">Let me know when it opens</button>` : ""}
       ${back && door ? "" : `<section class="wait" aria-labelledby="wait-title">
         <p class="meta" id="wait-title">while you wait</p>
-        <button class="wait-row" id="w-song"><span aria-hidden="true">♪</span><span id="w-song-text">pick the song it opens with</span></button>
+        <button class="wait-row" id="w-song"><span aria-hidden="true">♪</span><span id="w-song-text">pick the songs it opens with</span></button>
         <button class="wait-row" id="w-star"><span class="gold" aria-hidden="true">✦</span><span>send ${S.p.htmlOf(S.p.mazUid)} a star<small class="met" id="w-met" aria-live="polite"></small></span></button>
         <button class="wait-row" id="w-line"><span aria-hidden="true">✎&#xFE0E;</span><span>leave ${S.p.htmlOf(S.p.mazUid)} a line for the first night</span></button>
       </section>`}
@@ -125,7 +124,7 @@ export function mountCountdown(el, { onOpen, settings, back, backLabel = "back t
     const box = $("#cd-song", el);
     if (!box || !queue || shown === JSON.stringify(queue)) return;
     shown = JSON.stringify(queue);
-    box.innerHTML = queueCard(queue, (_, second) => (second ? { word: "next" } : { label: "a song for today" }));
+    box.innerHTML = queueCard(queue, queue.length > 1 ? "songs for today" : "a song for today");
     remark();
   };
   paintToday();
@@ -213,20 +212,20 @@ function mountWait(el, previewing) {
   const paintMet = () => ($("#w-met", el).textContent = !previewing && metToday() ? "your stars met today" : "");
 
   let key = "";
-  const paintSong = (song) => {
+  const paintSong = ([song, ...more]) => {
     const box = $("#w-song-text", el);
     if (!box) return; // the countdown is gone
-    box.innerHTML = song ? `it opens with <b><bdi>${esc(song.title)}</bdi></b> <u>change</u>` : "pick the song it opens with";
+    box.innerHTML = song ? `it opens with <b><bdi>${esc(song.title)}</bdi></b>${more.length ? ` and ${more.length} more` : ""} <u>change</u>` : "pick the songs it opens with";
   };
   const loadSong = async () => {
     const k = dayKey(launchAt());
     if (k === key) return;
     key = k;
-    paintSong(null);
+    paintSong([]);
     if (previewing) return; // what she picked is a surprise for him
     try {
-      const snap = await getDoc(doc(db, "songOfDay", k));
-      if (k === key && snap.exists()) paintSong(snap.data().song);
+      const picked = await picksFor(k);
+      if (k === key) paintSong(picked);
     } catch (e) {
       console.warn("opening song", e);
     }
@@ -239,14 +238,28 @@ function mountWait(el, previewing) {
     for (const b of $$(".wait-row", el)) b.onclick = () => toast(`Only ${S.p.other} can do this one`);
   } else {
     songBtn.onclick = async () => {
-      const song = await pickSong({ title: "The song it opens with" });
-      if (!song) return;
-      songBtn.disabled = true;
+      if (songBtn.ariaBusy) return;
       const day = dayKey(launchAt());
-      const saved = await setSong(day, song);
-      songBtn.disabled = false;
-      if (saved && day === key) paintSong(song);
-      toast(saved ? "That's the one it opens with" : "That didn't save. Try again when you're online.");
+      songBtn.ariaBusy = "true";
+      let picked;
+      try {
+        picked = await picksFor(day);
+      } catch {
+        return toast(navigator.onLine ? "That didn't work. Try again." : "No connection right now. Try again when you're back online.");
+      } finally {
+        songBtn.ariaBusy = null;
+      }
+      pickSongs({
+        title: "The songs it opens with",
+        picked,
+        draft: day,
+        save: async (songs) => {
+          const saved = await setSongs(day, songs);
+          if (saved && day === key) paintSong(songs);
+          toast(!saved ? "That didn't save. Try again when you're online." : !songs.length ? "It picks its own song now" : songs.length > 1 ? "Those are the ones it opens with" : "That's the one it opens with");
+          return saved;
+        },
+      });
     };
     starBtn.onclick = async () => {
       buzz(12);

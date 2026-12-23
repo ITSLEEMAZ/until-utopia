@@ -1,11 +1,10 @@
 /* Home: today's song, a waiting letter, today's line, stars, birthday, the light. */
-import { S, addStar, totalStars, birthdayAt, birthdayOpen, launchAt, toDate } from "../state.js";
+import { S, picksFor, setSongs, addStar, totalStars, birthdayAt, birthdayOpen, launchAt, toDate } from "../state.js";
 import { $, $$, esc, buzz, toast, reduceMotion, store } from "../ui.js";
 import { moon, until, fmtWhen, dayKey, addDays } from "../time.js";
-import { queueCard, pickSong } from "../songs.js";
+import { queueCard, pickSongs } from "../songs.js";
 import { todaysQueue } from "../daily.js";
 import { sealHtml } from "../seals.js";
-import { db, doc, setDoc, serverTimestamp } from "../fb.js";
 import { openLetter, letterCondition, isReady } from "./letters.js";
 import { loadTeaser } from "../teaser.js";
 import { metToday } from "../sky.js";
@@ -149,12 +148,10 @@ function songCard() {
   const today = dayKey();
   const queue = todaysQueue();
   const hers = S.today === today && !!(S.songOfDay && S.songOfDay.song);
-  const label = ({ by }, second) => {
-    const from = by !== "nena" ? "from our playlist" : S.p.isNena ? "your pick" : `${S.p.other}'s pick`;
-    return second ? { word: "next · ", label: from } : { label: `today's song · ${from}` };
-  };
+  const from = (by) => (!by.length ? "from our playlist" : by.length > 1 ? "you both picked it" : (by[0] === "N") === S.p.isNena ? "your pick" : `${S.p.other}'s pick`);
+  const label = queue && `${queue.length > 1 ? "today's songs" : "today's song"} · ${from(queue[0].by)}`;
   const pick = S.p.isNena
-    ? `<button class="link small" id="pick-song">${hers ? "change today's song" : "pick today's song"}</button>`
+    ? `<button class="link small" id="pick-song">${hers ? "change today's songs" : "pick today's songs"}</button>`
     : "";
   return `<section class="block">${
     queue ? queueCard(queue, label, { mark: isFirstNight(today) ? postmark() : "" }) : `<div class="card card-quiet"><p class="muted">finding today's song…</p></div>`
@@ -272,16 +269,28 @@ function render() {
   const pick = $("#pick-song", root);
   if (pick) {
     pick.onclick = async () => {
-      const song = await pickSong({ title: "Today's song" });
-      if (!song) return;
+      if (pick.ariaBusy) return;
+      const day = dayKey();
+      pick.ariaBusy = "true"; // not disabled: it keeps the focus, to come back to
+      let picked;
       try {
-        await setDoc(doc(db, "songOfDay", dayKey()), { song, by: S.user.uid, at: serverTimestamp() });
-        S.songOfDay = { song, by: S.user.uid };
-        render();
-        toast("Today's song is set");
-      } catch (e) {
-        toast("That didn't save. Try again.");
+        picked = await picksFor(day);
+      } catch {
+        return toast(navigator.onLine ? "That didn't work. Try again." : "No connection right now. Try again when you're back online.");
+      } finally {
+        pick.ariaBusy = null;
       }
+      pickSongs({
+        title: "Today's songs",
+        picked,
+        draft: day,
+        save: async (songs) => {
+          const ok = await setSongs(dayKey(), songs);
+          toast(!ok ? "That didn't save. Try again when you're online." : !songs.length ? "Today's song comes by itself" : songs.length > 1 ? "Today's songs are set" : "Today's song is set");
+          if (ok && root.isConnected) render();
+          return ok;
+        },
+      });
     };
   }
   $("#star-tap", root).onclick = async (e) => {

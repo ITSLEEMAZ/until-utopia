@@ -5,14 +5,15 @@ import { $, $$, esc, ask, toast, openSheet } from "../ui.js";
 import { toSong } from "../playlist.js";
 import { RECORDINGS } from "../config.js";
 import { dayKey, addDays, fmtKey } from "../time.js";
-import { pickSong, songRow, ourSongs, songFilters, filterSongs, coverHtml, recMark } from "../songs.js";
-import { listSongOn, setSongOn, onIds, removedIds, nextTurn, isRec, recId, withSwitches, withDate, withRemoved, withBack } from "../daily.js";
+import { pickSongs, songRow, ourSongs, songFilters, filterSongs, rowText, underTitle, adderChoice } from "../songs.js";
+import { listSongOn, setSongsOn, onIds, removedIds, nextTurn, isRec, recId, adderOf, withAdder, withSwitches, withDate, withRemoved, withBack } from "../daily.js";
+import { herPicks } from "../picks.js";
 import { saveDaily } from "../dailysave.js";
 import { deleteRecording } from "../recordings.js";
 import { mountUploads, recordings, recordingsById, recsNote, editSheet, lossOf, loadList } from "./recordings.js";
 
 const AHEAD = 14;
-const KEEP = "Keep at least one playlist song on. It plays if a recording can't.";
+const KEEP = "Keep at least one playlist song on. It plays when one of your own can't.";
 const NO_NET = "No connection right now. Try again when you're back online.";
 let box;
 let switches = {}; // not saved yet: { key: true | false }
@@ -28,9 +29,9 @@ const n = (count, word) => `${count} ${word}${count === 1 ? "" : "s"}`;
 const named = (s) => {
   if (!s.rec) return s;
   const r = recordingsById().get(s.rec);
-  return r ? { ...r.song, rec: s.rec, note: r.name } : { rec: s.rec, title: "a recording", artist: "" };
+  return r ? { ...r.song, rec: s.rec, note: r.name } : { rec: s.rec, title: "a song of yours", artist: "" };
 };
-const lines = (s) => `<span><b>${esc(s.title)}</b><small>${esc(s.artist)}${recMark(s)}</small></span>`;
+const lines = (s) => `<span><b>${esc(s.title)}</b>${underTitle(s)}</span>`;
 
 async function save(change, done) {
   if (busy) return false;
@@ -42,7 +43,7 @@ async function save(change, done) {
     return true;
   } catch (e) {
     console.warn("daily songs", e);
-    toast(e.message === "none on" ? KEEP : "Didn't save. Try again.");
+    toast(e.message === "none on" ? KEEP : e.message === "recording gone" ? "One of these songs isn't there any more. Take it out and save again." : "Didn't save. Try again.");
     return false;
   } finally {
     busy = false;
@@ -57,19 +58,19 @@ export function mountDailySongs(el) {
   by = "";
   el.innerHTML = `
     <div id="a-recs" ${RECORDINGS ? "" : "hidden"}></div>
-    <p class="muted small">A song that's on comes up by itself, and each plays once before any comes back. One that's off can still be picked or put in a letter. New recordings start off.</p>
+    <p class="muted small">A song that's on comes up by itself, and each plays once before any comes back. One that's off can still be picked or put in a letter. Songs you add here start off.</p>
     <label class="field"><span class="sr-only">Search our songs</span><input type="search" id="ds-q" autocomplete="off" placeholder="title or artist" /></label>
-    ${songFilters({ recordings: RECORDINGS })}
+    ${songFilters()}
     <div class="song-results os-list" id="ds-list"></div>
     <p class="muted small" id="ds-count" aria-live="polite"></p>
     <p class="form-msg" id="ds-msg" role="alert"></p>
     <div class="row-actions" id="ds-acts"></div>
     <details class="fold" id="ds-gone" hidden><summary></summary><div></div></details>
 
-    <h3 class="mini-title">A song for a date</h3>
-    <p class="muted small">If ${S.p.otherHtml} picks one for that day too, both play: each of you hears the other's first.</p>
+    <h3 class="mini-title">Songs for a date</h3>
+    <p class="muted small">If ${S.p.otherHtml} picks some for that day too, they all play: each of you hears the other's first.</p>
     <label class="field"><span>Date</span><input type="date" id="ds-date" /></label>
-    <button class="btn btn-quiet" id="ds-pick">Choose the song</button>
+    <button class="btn btn-quiet" id="ds-pick">Choose the songs</button>
     <div id="ds-dates"></div>
 
     <h3 class="mini-title">The next ${AHEAD} days</h3>
@@ -90,7 +91,11 @@ export function mountDailySongs(el) {
   });
   $("#ds-acts", el).addEventListener("click", (e) => {
     const b = e.target.closest("button");
-    if (b) acts[b.id]();
+    if (b && b.id) acts[b.id]();
+    else if (b)
+      setAdder($("#ds-acts", box), [...picked], b.dataset.who).then((ok) => {
+        if (ok && box.isConnected) acts["ds-stop"]();
+      });
   });
   $("#ds-gone", el).addEventListener("click", (e) => {
     const b = e.target.closest("[data-back]");
@@ -99,12 +104,21 @@ export function mountDailySongs(el) {
   $("#ds-pick", el).onclick = async () => {
     const day = $("#ds-date", box).value;
     if (!day || day < dayKey()) return toast("Pick a day from today on.");
-    const song = await pickSong({ title: `The song for ${fmtKey(day)}`, recordings: "whole" });
-    if (song && (await save((old) => withDate(old, day, song.rec ? { rec: song.rec } : song), `Set for ${fmtKey(day)}`)) && $("#ds-date", box)) $("#ds-date", box).value = "";
+    if ((await pickFor(day)) && $("#ds-date", box)) $("#ds-date", box).value = "";
   };
   if (RECORDINGS) mountUploads($("#a-recs", el), { changed: paintDailySongs });
   paintDailySongs();
 }
+
+/** Choosing, changing or taking away the songs of a day. */
+const pickFor = (day) =>
+  pickSongs({
+    title: `The songs for ${fmtKey(day)}`,
+    recordings: "whole",
+    picked: setSongsOn(day),
+    draft: day,
+    save: (songs) => save((old) => withDate(old, day, songs), songs.length ? `Set for ${fmtKey(day)}` : `${fmtKey(day)} gets its song by itself`),
+  });
 
 /* ---------------- on and off ---------------- */
 
@@ -154,24 +168,56 @@ function choose(b) {
   paintCount();
 }
 
+/* ---------------- who added it ---------------- */
+
+const adderName = (who) => (who === "B" ? `${S.p.nameOf(S.p.mazUid)} and ${S.p.nameOf(S.p.nenaUid)}` : S.p.nameOf(who === "N" ? S.p.nenaUid : S.p.mazUid));
+/** What it is for all of them, or "" when they differ. */
+const sameAdder = (keys) => (new Set(keys.map((k) => adderOf(k))).size === 1 ? adderOf(keys[0]) : "");
+function paintChoice(el, now) {
+  $$("[data-who]", el).forEach((b) => {
+    b.classList.toggle("on", b.dataset.who === now);
+    b.setAttribute("aria-checked", b.dataset.who === now);
+  });
+}
+/** One tap saves, on its own: switches that aren't saved yet stay as they are. */
+async function setAdder(el, keys, who) {
+  if (busy || !keys.length || sameAdder(keys) === who) return false;
+  paintChoice(el, who);
+  const ok = await save((old) => withAdder(old, keys, who), `${keys.length > 1 ? `${keys.length} songs a` : "A"}dded by ${adderName(who)}`);
+  if (!ok) paintChoice(el, sameAdder(keys));
+  return ok;
+}
+/** The choice in a song's own sheet. */
+const choiceFor = (key) => ({
+  html: `<p class="field-name">Added by</p>${adderChoice(adderOf(key))}`,
+  mount: (el) => $$("[data-who]", el).forEach((b) => (b.onclick = () => setAdder(el, [key], b.dataset.who))),
+  // The list was drawn again meanwhile: back to the same row.
+  closed: () => {
+    const b = $$("[data-open]", box).find((x) => x.dataset.open === key);
+    if (b) b.focus({ preventScroll: true });
+  },
+});
+
 /* ---------------- opening one ---------------- */
 
 function openSong(key) {
   if (isRec(key)) {
     const r = recordingsById().get(recId(key));
-    return r && editSheet(r);
+    return r && editSheet(r, choiceFor(key));
   }
   const s = all().find((x) => x.key === key);
   if (!s) return;
   const turn = nextTurn(key);
-  const who = [...new Set(s.by)].map((k) => (k === (S.p.isMaz ? "M" : "N") ? "you" : S.p.otherHtml)).join(" and ");
+  const by = choiceFor(key);
   const sheet = openSheet(
     `<h3 class="sheet-title">A song</h3>
      ${songRow(toSong(s))}
-     <p class="muted small">Added by ${who}. ${turn ? (turn === dayKey() ? "It's today's song." : `It comes up by itself on ${esc(fmtKey(turn))}.`) : "It doesn't come up by itself."}</p>
+     <p class="muted small">${turn ? (turn === dayKey() ? "It's today's song." : `It comes up by itself on ${esc(fmtKey(turn))}.`) : "It doesn't come up by itself."}</p>
+     ${by.html}
      <button class="btn btn-quiet btn-block" id="os-rm">Remove</button>`,
-    { label: s.title },
+    { label: s.title, onClose: by.closed },
   );
+  by.mount(sheet.el);
   $("#os-rm", sheet.el).onclick = async () => {
     if (await remove([key])) sheet.close();
   };
@@ -189,24 +235,23 @@ async function remove(keys) {
   const on = onIds();
   if (songs.length && ![...on].some((k) => !isRec(k) && !songs.some((s) => s.key === k))) return void toast(KEEP);
 
-  const hers = songs.filter((s) => s.by.includes("N"));
+  const hers = list.filter((s) => s.by.includes("N"));
   const one = list.length === 1;
   const detail = [];
   if (songs.length) {
     const it = songs.length === 1;
-    detail.push(`${one ? "It" : it ? "The song" : "The songs"} won't come up ${it ? "by itself" : "by themselves"} from tomorrow, and neither of you will see ${it ? "it" : "them"} when choosing a song. ${it ? "It stays" : "They stay"} in letters, set dates and past days that already use ${it ? "it" : "them"}, and still ${it ? "plays" : "play"} there.`);
-    if (hers.length) detail.push(`${one ? `${S.p.other} added this one.` : `${S.p.other} added ${hers.length === songs.length ? (it ? "it" : "all of them") : `${hers.length} of them`}: ${hers.map((s) => s.title).join(", ")}.`} ${S.p.other} isn't told.`);
+    detail.push(`${one ? "It" : it ? "The song" : "The songs"} won't come up ${it ? "by itself" : "by themselves"} from tomorrow, and neither of you will see ${it ? "it" : "them"} when choosing a song. ${it ? "It stays" : "They stay"} in letters, set dates and past days that already use ${it ? "it" : "them"}, and still ${it ? "plays" : "play"} there. You can put ${it ? "it" : "them"} back from Removed songs.`);
   }
   if (recs.length) {
-    detail.push(`${recs.length === 1 ? "The recording is" : "The recordings are"} deleted for good: ${recs.map((r) => r.song.title).join(", ")}. This can't be undone.`);
+    detail.push(`${one ? "This is a song you sang. Deleting it is" : recs.length === 1 ? `You sang one of them: ${recs[0].song.title}. Deleting it is` : `You sang ${songs.length ? `${recs.length} of them` : "these"}: ${recs.map((r) => r.song.title).join(", ")}. Deleting them is`} for good; ${recs.length === 1 ? "it" : "they"} can't be put back.`);
     for (const r of recs) {
       const loss = lossOf(r);
       if (loss) detail.push(`“${r.song.title}”: ${loss}`);
     }
   }
-  const what = [songs.length && `remove ${n(songs.length, "song")}`, recs.length && `delete ${n(recs.length, "recording")}`].filter(Boolean).join(" and ");
+  if (hers.length) detail.push(`${one ? `${S.p.other} added this one.` : `${S.p.other} added ${hers.length === list.length ? "all of them" : `${hers.length} of them`}: ${hers.map((s) => s.title).join(", ")}.`} ${S.p.other} isn't told.`);
   const yes = recs.length ? (songs.length ? "Remove and delete" : "Delete") : "Remove";
-  if (!(await ask(one ? `Remove “${list[0].title}”?` : `${what[0].toUpperCase()}${what.slice(1)}?`, { yes, detail }))) return false;
+  if (!(await ask(one ? `${recs.length ? "Delete" : "Remove"} “${list[0].title}”?` : `${songs.length ? "Remove" : "Delete"} ${n(list.length, "song")}?`, { yes, detail }))) return false;
   if (busy) return false;
 
   busy = true;
@@ -239,7 +284,7 @@ async function remove(keys) {
   busy = false;
   for (const s of list) if (!failed.includes(s)) delete switches[s.key];
   if (picked) picked = failed.length ? new Set(failed.map((s) => s.key)) : null;
-  const done = [did.songs && `${n(did.songs, "song")} removed`, did.recs && `${n(did.recs, "recording")} deleted`].filter(Boolean).join(", ");
+  const done = did.songs + did.recs ? `${n(did.songs + did.recs, "song")} ${did.songs ? "removed" : "deleted"}` : "";
   if (failed.length && msg.isConnected) msg.textContent = `${done ? `${done}. ` : ""}These are still here: ${failed.map((s) => s.title).join(", ")}. ${why || "Try again."}`;
   toast(failed.length ? done || "Didn't save. Try again." : one ? (recs.length ? "Deleted" : "Removed") : done);
   if (recs.length) await loadList();
@@ -256,16 +301,15 @@ function paintList(fromTop = false) {
   const top = fromTop ? 0 : el.scrollTop;
   const was = el.contains(document.activeElement) && { ...document.activeElement.dataset };
   const list = all().filter((s) => s.fits(by, $("#ds-q", box).value));
-  const text = (s) => `${coverHtml(s)}<span><b>${esc(s.title)}</b><small>${esc(s.artist)}${recMark(s)}</small></span>`;
   el.innerHTML =
     (recsNote() ? `<p class="muted small none">${recsNote()}</p>` : "") +
     (list
       .map((s) =>
         picked
-          ? `<button class="pick-row" role="checkbox" aria-checked="${picked.has(s.key)}" data-sel="${esc(s.key)}"><i class="os-tick" aria-hidden="true"></i>${text(s)}</button>`
-          : `<div class="os-row"><button class="pick-row" data-open="${esc(s.key)}">${text(s)}</button><button class="os-switch" role="switch" aria-checked="${isOn(s.key, on)}" data-flip="${esc(s.key)}" aria-label="${esc(s.title)} can come up by itself"><i class="toggle" aria-hidden="true"></i></button></div>`,
+          ? `<button class="pick-row" role="checkbox" aria-checked="${picked.has(s.key)}" data-sel="${esc(s.key)}"><i class="os-tick" aria-hidden="true"></i>${rowText(s)}</button>`
+          : `<div class="os-row"><button class="pick-row" data-open="${esc(s.key)}">${rowText(s)}</button><button class="os-switch" role="switch" aria-checked="${isOn(s.key, on)}" data-flip="${esc(s.key)}" aria-label="${esc(s.title)} can come up by itself"><i class="toggle" aria-hidden="true"></i></button></div>`,
       )
-      .join("") || `<p class="muted small none">${by === "R" && !$("#ds-q", box).value.trim() ? "No recordings yet." : "Nothing by that name here."}</p>`);
+      .join("") || `<p class="muted small none">Nothing by that name here.</p>`);
   el.scrollTop = top;
   if (was) {
     const same = $$("button", el).find((b) => (was.open && b.dataset.open === was.open) || (was.flip && b.dataset.flip === was.flip) || (was.sel && b.dataset.sel === was.sel));
@@ -286,13 +330,13 @@ function paintCount() {
   if (box2.dataset.mode !== mode) {
     box2.dataset.mode = mode;
     box2.innerHTML = picked
-      ? `<button class="btn btn-quiet" id="ds-stop">Cancel</button><button class="btn btn-primary" id="ds-rm"></button>`
+      ? `<button class="btn btn-quiet" id="ds-stop">Cancel</button><button class="btn btn-primary" id="ds-rm"></button><div class="os-who"><p class="field-name">Added by</p>${adderChoice("")}</div>`
       : `<button class="btn btn-primary" id="ds-save">Save the list</button><button class="btn btn-quiet" id="ds-undo">Undo</button><button class="btn btn-quiet" id="ds-many">Select several</button>`;
   }
   if (picked) {
-    const r = [...picked].filter(isRec).length;
-    const s = picked.size - r;
-    $("#ds-rm", box).textContent = picked.size ? `Remove ${[s && n(s, "song"), r && n(r, "recording")].filter(Boolean).join(" and ")}` : "Remove";
+    paintChoice(box2, sameAdder([...picked]));
+    $$("[data-who]", box2).forEach((b) => (b.disabled = busy || !picked.size));
+    $("#ds-rm", box).textContent = picked.size ? `Remove ${n(picked.size, "song")}` : "Remove";
     $("#ds-rm", box).disabled = busy || !picked.size;
     $("#ds-stop", box).disabled = busy;
   } else $("#ds-save", box).disabled = $("#ds-undo", box).disabled = !waiting;
@@ -305,7 +349,7 @@ function paintGone() {
   el.hidden = !gone.length;
   $("summary", el).textContent = `Removed songs (${gone.length})`;
   $("div", el).innerHTML = gone
-    .map((s) => `<div class="os-row"><div class="pick-row">${coverHtml(s)}<span><b>${esc(s.title)}</b><small>${esc(s.artist)}</small></span></div><button class="link small os-back" data-back="${esc(s.key)}" aria-label="Put back ${esc(s.title)}">put back</button></div>`)
+    .map((s) => `<div class="os-row"><div class="pick-row">${rowText(s)}</div><button class="link small os-back" data-back="${esc(s.key)}" aria-label="Put back ${esc(s.title)}">put back</button></div>`)
     .join("");
 }
 
@@ -318,15 +362,16 @@ function paintDates() {
     .sort(([a], [b]) => (a < b ? -1 : 1));
   el.innerHTML = dates
     .map(
-      ([day, s]) => `<div class="day-row"><small>${esc(fmtKey(day))}</small>${lines(named(s))}
-        <button class="link small" data-undate="${esc(day)}" aria-label="Remove the song for ${esc(fmtKey(day))}">remove</button></div>`,
+      ([day]) => `<div class="day-row day-set"><small>${esc(fmtKey(day))}</small><div>${setSongsOn(day).map((s) => lines(named(s))).join("")}</div>
+        <span><button class="link small" data-date="${esc(day)}" aria-label="Change the songs for ${esc(fmtKey(day))}">change</button><button class="link small" data-undate="${esc(day)}" aria-label="Remove the songs for ${esc(fmtKey(day))}">remove</button></span></div>`,
     )
     .join("");
+  $$("[data-date]", el).forEach((b) => (b.onclick = () => pickFor(b.dataset.date)));
   $$("[data-undate]", el).forEach(
     (b) =>
       (b.onclick = async () => {
         const day = b.dataset.undate;
-        if (await ask(`Remove the song for ${fmtKey(day)}?`, { yes: "Remove" })) save((old) => withDate(old, day, null), "Removed");
+        if (await ask(`Remove the ${setSongsOn(day).length > 1 ? `${setSongsOn(day).length} songs` : "song"} for ${fmtKey(day)}?`, { yes: "Remove" })) save((old) => withDate(old, day, null), "Removed");
       }),
   );
 }
@@ -345,14 +390,16 @@ function paintAhead() {
   let html = "";
   for (let i = 0; i < AHEAD; i++) {
     const day = addDays(today, i);
-    const set = setSongOn(day, daily);
     // In the order he hears them.
-    const hers = !i && S.today === day && S.songOfDay && S.songOfDay.song;
-    const rows = [hers && [hers, `${S.p.other}'s pick`], set && [named(set), "set by you"]].filter(Boolean);
-    if (!rows.length) rows.push([named(listSongOn(day, daily)), "from the list"]);
+    const hers = !i && S.today === day ? herPicks(S.songOfDay) : [];
+    const mine = setSongsOn(day, daily).filter((s) => s.rec || !hers.some((h) => h.id === s.id));
+    const all = [...hers.map((s) => [s, `${S.p.other}'s pick`]), ...mine.map((s) => [named(s), "set by you"])];
+    if (!all.length) all.push([named(listSongOn(day, daily)), "from the list"]);
+    const rows = all.length > 4 ? all.slice(0, 3) : all;
     rows.forEach(([s, from], k) => {
-      html += `<div class="day-row${rows.length > 1 && !k ? " day-more" : ""}"><small>${k ? "" : i ? esc(fmtKey(day)) : "today"}</small>${lines(s)}<small class="from">${esc(from)}</small></div>`;
+      html += `<div class="day-row${k < rows.length - 1 || all.length > rows.length ? " day-more" : ""}"><small>${k ? "" : i ? esc(fmtKey(day)) : "today"}</small>${lines(s)}<small class="from">${esc(from)}</small></div>`;
     });
+    if (all.length > rows.length) html += `<div class="day-row"><small></small><small>and ${all.length - rows.length} more</small></div>`;
   }
   el.innerHTML = html;
 }

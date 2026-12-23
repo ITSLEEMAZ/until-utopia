@@ -6,7 +6,7 @@
 import { S } from "./state.js";
 import { db, doc, runTransaction, Timestamp } from "./fb.js";
 import { dayKey, midnightOf } from "./time.js";
-import { withoutRec, recDays, recsIn } from "./daily.js";
+import { withoutRec, recDays, recsIn, picksOf } from "./daily.js";
 import { readUses, writeUses, dayUse, LIST_USE } from "./recordings.js";
 
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
@@ -17,7 +17,7 @@ export function usesFor(id, uses, daily, days, today = dayKey()) {
   const add = {};
   const remove = [];
   const want = {};
-  for (const [day, s] of Object.entries(daily.dates || {})) if (s.rec === id && day >= today) want[dayUse(day)] = midnightOf(day);
+  for (const [day, v] of Object.entries(daily.dates || {})) if (day >= today && picksOf(v).some((s) => s.rec === id)) want[dayUse(day)] = midnightOf(day);
   for (const k of Object.keys(uses)) if (k.startsWith(dayUse("")) && k >= dayUse(today) && !want[k]) remove.push(k);
   const came = ms(uses[LIST_USE]) <= Date.now();
   if (!came && days[id]) want[LIST_USE] = midnightOf(days[id]);
@@ -41,8 +41,8 @@ export function saveDaily(change, { drop = "", first = null, last = null } = {})
     // Deleted some other way: it can't take a turn.
     for (const id of ids)
       if (!uses.get(id)) {
-        const was = Object.values(old.dates || {}).filter((s) => s.rec === id).length;
-        if (Object.values(next.dates || {}).filter((s) => s.rec === id).length > was) throw new Error("recording gone");
+        const days = (d) => Object.values(d.dates || {}).filter((v) => picksOf(v).some((s) => s.rec === id)).length;
+        if (days(next) > days(old)) throw new Error("recording gone");
         next = withoutRec(next, id);
       }
     const days = recDays(next);

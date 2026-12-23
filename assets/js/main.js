@@ -22,6 +22,7 @@ import { $, $$, esc, toast, openSheet, closeAllSheets, store } from "./ui.js";
 import { initTheme, setThemePref, themePref } from "./theme.js";
 import { initPlayer, play, remark, close as closePlayer } from "./player.js";
 import { forgetRecordings, stopUploads } from "./recordings.js";
+import { showQueue, forgetDrafts } from "./songs.js";
 import { mountCountdown, mountOpening, mountInstall, installSheet } from "./views/launch.js";
 import { suggestSheet, watchSuggestions, newSuggestion } from "./suggestions.js";
 import { mountHow, howSheet } from "./views/how.js";
@@ -46,10 +47,13 @@ initPlayer();
 
 /* One listener for every song row anywhere. */
 document.addEventListener("click", (e) => {
+  if (e.target.closest("[data-queue-all]")) return showQueue(e.target.closest("[data-queue-all]"));
   const b = e.target.closest("[data-play-song]");
   if (!b) return;
   try {
-    play(JSON.parse(b.dataset.playSong), b.dataset.next ? JSON.parse(b.dataset.next) : null);
+    // One of a day's songs: from there on. Any other is alone.
+    if (b.dataset.at) play(JSON.parse(b.closest("[data-queue]").dataset.queue), +b.dataset.at);
+    else play(JSON.parse(b.dataset.playSong));
   } catch {}
 });
 
@@ -482,6 +486,7 @@ export function settingsSheet() {
     await disconnect();
     closePlayer();
     forgetRecordings();
+    forgetDrafts();
     await signOut(auth);
   };
   $("#cp", s.el).addEventListener("submit", async (e) => {

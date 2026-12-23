@@ -38,8 +38,21 @@ const first = (n) => {
   const [c] = typeof Intl.Segmenter === "function" ? [...new Intl.Segmenter().segment(n)].map((x) => x.segment) : [...n];
   return (c || "").toUpperCase();
 };
+/* A long list shows the same picture on every row, so each gets one short address. */
+const urls = new Map();
+function short(pic) {
+  if (!urls.has(pic))
+    try {
+      const [head, data] = pic.split(",");
+      const bytes = Uint8Array.from(atob(data), (c) => c.charCodeAt(0));
+      urls.set(pic, URL.createObjectURL(new Blob([bytes], { type: head.slice(5).split(";")[0] })));
+    } catch {
+      urls.set(pic, pic);
+    }
+  return urls.get(pic);
+}
 const inside = (uid) => {
-  const pic = avatarOf(uid);
+  const pic = avatarOf(uid) && short(avatarOf(uid));
   return pic ? `<img src="${esc(pic)}" alt="" />` : esc(first(plainName(uid)));
 };
 /** Their picture, or an initial on paper. Always beside the name, so it's silent for screen readers. */

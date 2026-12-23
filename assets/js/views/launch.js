@@ -1,0 +1,359 @@
+/* The wait and the opening: countdown screen, the midnight moment, and the
+   "keep it on your Home Screen" help. Nothing personal in here (public repo). */
+import { S, onChange, launchAt, addStar, setSong } from "../state.js";
+import { $, $$, esc, buzz, openSheet, reduceMotion, toast } from "../ui.js";
+import { until, dayKey, midnightOf } from "../time.js";
+import { queueCard, pickSong } from "../songs.js";
+import { todaysQueue } from "../daily.js";
+import { remark } from "../player.js";
+import { metToday } from "../sky.js";
+import { lineSheet } from "../herlines.js";
+import { db, doc, getDoc } from "../fb.js";
+import { doorHour, openDoor } from "../door.js";
+import { sealHtml } from "../seals.js";
+import { NAMES } from "../config.js";
+import { canInstall, insideOtherApp } from "../device.js";
+import { canAsk, notificationsSheet, pushReady } from "../push.js";
+
+/* One small clue a day, by days left. A higher number of days shows the first. */
+const CLUES = [
+  "tonight.",
+  "everything is sealed. nothing is late.",
+  "one thing in here stays shut until the last day of the year.",
+  "one thing in here stays shut until february.",
+  "there's a sky. you've been filling it.",
+  "there's a list in here that takes years to finish.",
+  "one line, every midnight.",
+  "you get to choose the song.",
+  "some things inside only open when you need them.",
+  "it isn't a chat. nothing in here is waiting for a reply.",
+  "every record has two sides. this one is the third.",
+];
+
+const daysLeft = () => Math.max(0, Math.round((midnightOf(dayKey(launchAt())) - midnightOf(dayKey())) / 864e5));
+
+const turntable = (letter = "C") => `
+  <div class="deck" aria-hidden="true">
+    <div class="record-art"><span>${letter}</span></div>
+    <svg class="arm" viewBox="0 0 60 190"><circle cx="38" cy="18" r="13" /><circle cx="38" cy="18" r="4.5" class="arm-pin" /><path d="M38 18 L38 128 L22 160" /><rect x="13" y="156" width="14" height="22" rx="2" transform="rotate(26 20 167)" /></svg>
+  </div>`;
+
+/** The countdown. Calls onOpen() once the moment comes. Returns a stop function.
+    `back` + `backLabel`: Maz is looking (a preview), or with `door`, waiting too. */
+export function mountCountdown(el, { onOpen, settings, back, backLabel = "back to the admin sheet", door = !back }) {
+  const left = daysLeft();
+  const clue = (n) => CLUES[Math.min(n, CLUES.length - 1)];
+  const earlier = [];
+  for (let n = left + 1; n < CLUES.length; n++) earlier.push(clue(n));
+  el.innerHTML = `
+    <div class="center-stack launch">
+      ${back ? `<button class="link small" id="cd-back">← ${esc(backLabel)}</button>` : ""}
+      <p class="eyebrow">Until Utopia<span class="door" id="cd-door" role="img" hidden></span></p>
+      <button class="deck-btn" id="deck" aria-label="Spin the record">${turntable()}</button>
+      <h1 class="title" id="cd-title">Side C opens in</h1>
+      <div class="countdown" id="cd" role="timer" aria-live="off">
+        <div><b data-u="d">0</b><small>days</small></div>
+        <div><b data-u="h">0</b><small>hrs</small></div>
+        <div><b data-u="m">0</b><small>min</small></div>
+        <div><b data-u="s">0</b><small>sec</small></div>
+      </div>
+      <b class="last-ten" id="cd-ten" hidden></b>
+      <div id="cd-mail" class="cd-mail"></div>
+      <div class="meaning">
+        <p><b>utopia</b> <i>(noun)</i></p>
+        <p>a perfect place.</p>
+        <p><b>until utopia</b>: everything we keep here, until we get to ours.</p>
+      </div>
+      <section class="clue">
+        <p class="meta">a clue for today</p>
+        <p class="hand">${esc(clue(left))}</p>
+        ${earlier.length ? `<details class="clue-old"><summary>earlier clues</summary>${earlier.map((c) => `<p>${esc(c)}</p>`).join("")}</details>` : `<p class="muted small">a new one every midnight</p>`}
+      </section>
+      <div class="cd-song" id="cd-song"></div>
+      ${canAsk() && !back ? `<button class="btn btn-quiet btn-block" id="cd-bell">Let me know when it opens</button>` : ""}
+      ${back && door ? "" : `<section class="wait" aria-labelledby="wait-title">
+        <p class="meta" id="wait-title">while you wait</p>
+        <button class="wait-row" id="w-song"><span aria-hidden="true">♪</span><span id="w-song-text">pick the song it opens with</span></button>
+        <button class="wait-row" id="w-star"><span class="gold" aria-hidden="true">✦</span><span>send ${esc(NAMES.maz)} a star<small class="met" id="w-met" aria-live="polite"></small></span></button>
+        <button class="wait-row" id="w-line"><span aria-hidden="true">✎&#xFE0E;</span><span>leave ${esc(NAMES.maz)} a line for the first night</span></button>
+      </section>`}
+      <div class="launch-links">
+        <a class="link" href="archive/2025/">play Side A</a>
+        ${canInstall() || back ? `<button class="link" id="cd-install">keep it on your phone</button>` : ""}
+        <button class="link" id="cd-settings">settings</button>
+      </div>
+    </div>`;
+
+  $("#cd-settings", el).onclick = settings;
+  if ($("#cd-back", el)) $("#cd-back", el).onclick = back;
+  if ($("#cd-install", el)) $("#cd-install", el).onclick = installSheet;
+  const bell = $("#cd-bell", el);
+  if (bell) bell.onclick = () => notificationsSheet(() => (bell.hidden = !canAsk()));
+  const deck = $("#deck", el);
+  deck.onclick = () => {
+    buzz(10);
+    deck.classList.toggle("on");
+  };
+
+  // The real envelopes already in the box, still sealed.
+  const paintMail = () => {
+    const box = $("#cd-mail", el);
+    if (!box) return;
+    const mail = S.letters.filter((l) => l.to === S.p.nenaUid && !l.openedAt);
+    const n = mail.length;
+    box.innerHTML = n
+      ? `<div class="cd-envelopes">${mail
+          .slice(0, 4)
+          .map((l) => `<button class="mini-env" aria-label="A sealed letter"><svg viewBox="0 0 60 40" preserveAspectRatio="none" aria-hidden="true"><path d="M0 0 L30 24 L60 0" /></svg>${sealHtml(l.sealDesign || l.sealKind, 22)}</button>`)
+          .join("")}</div>
+         <p class="muted small">${n === 1 ? "one letter is" : `${n} letters are`} already in the box</p>`
+      : "";
+    $$(".mini-env", box).forEach(
+      (b) =>
+        (b.onclick = () => {
+          buzz(12);
+          b.classList.remove("nudge");
+          void b.offsetWidth;
+          b.classList.add("nudge");
+          toast("sealed until midnight");
+        }),
+    );
+  };
+  paintMail();
+  let shown = "";
+  const paintToday = () => {
+    const queue = todaysQueue();
+    const box = $("#cd-song", el);
+    if (!box || !queue || shown === JSON.stringify(queue)) return;
+    shown = JSON.stringify(queue);
+    box.innerHTML = queueCard(queue, (_, second) => (second ? { word: "next" } : { label: "a song for today" }));
+    remark();
+  };
+  paintToday();
+  const wait = back && door ? () => {} : mountWait(el, !!back);
+  const off = onChange((w) => {
+    if (w === "letters") paintMail();
+    if (w === "settings" || w === "daily" || w === "song") paintToday();
+    wait(w);
+  });
+
+  const units = Object.fromEntries($$("#cd [data-u]", el).map((e) => [e.dataset.u, e]));
+  const pad = (n) => String(n).padStart(2, "0");
+  const day = dayKey();
+  const target = launchAt().getTime();
+  let timer;
+  // The two lights, only in the last hour. If anything goes wrong there, it stays dark.
+  let closeDoor = null;
+  const lights = (n) => {
+    const box = $("#cd-door", el);
+    if (!box) return;
+    box.hidden = !n;
+    box.innerHTML = `<i class="window lit"></i>`.repeat(n);
+    box.setAttribute("aria-label", n === 2 ? "two lights at the door" : "a light at the door");
+  };
+  const checkDoor = () => {
+    const on = door && doorHour();
+    if (on === !!closeDoor) return;
+    if (on) {
+      closeDoor = () => {};
+      try {
+        closeDoor = openDoor(lights);
+      } catch (e) {
+        console.warn("door", e);
+      }
+    } else {
+      closeDoor();
+      closeDoor = null;
+      lights(0);
+    }
+  };
+  const stop = () => {
+    clearInterval(timer);
+    off();
+    if (closeDoor) closeDoor();
+    closeDoor = null;
+  };
+  const tick = () => {
+    const u = until(launchAt());
+    if (u.ms <= 0) {
+      stop();
+      return onOpen();
+    }
+    // A new day (new clue, new song), or the launch moved: draw it again.
+    if (dayKey() !== day || launchAt().getTime() !== target) {
+      stop();
+      return onOpen("day");
+    }
+    checkDoor();
+    units.d.textContent = u.d;
+    units.h.textContent = pad(u.h);
+    units.m.textContent = pad(u.m);
+    units.s.textContent = pad(u.s);
+    // The needle swings closer over the last ten days.
+    const near = 1 - Math.min(u.ms / (10 * 864e5), 1);
+    deck.style.setProperty("--arm", `${(-14 + near * 26).toFixed(2)}deg`);
+    const ten = u.ms <= 10000;
+    $("#cd", el).hidden = ten;
+    $("#cd-ten", el).hidden = !ten;
+    if (ten) {
+      $("#cd-ten", el).textContent = Math.ceil(u.ms / 1000);
+      $("#cd-title", el).textContent = "any second now";
+      deck.classList.add("on");
+    }
+  };
+  tick();
+  timer = setInterval(tick, 250);
+  return stop;
+}
+
+/* Three quiet things to do before it opens: the opening song, a star, a line.
+   Returns a function to call when shared data changes. */
+function mountWait(el, previewing) {
+  const songBtn = $("#w-song", el);
+  const starBtn = $("#w-star", el);
+  const paintMet = () => ($("#w-met", el).textContent = !previewing && metToday() ? "your stars met today" : "");
+
+  let key = "";
+  const paintSong = (song) => {
+    const box = $("#w-song-text", el);
+    if (!box) return; // the countdown is gone
+    box.innerHTML = song ? `it opens with <b>${esc(song.title)}</b> <u>change</u>` : "pick the song it opens with";
+  };
+  const loadSong = async () => {
+    const k = dayKey(launchAt());
+    if (k === key) return;
+    key = k;
+    paintSong(null);
+    if (previewing) return; // what she picked is a surprise for him
+    try {
+      const snap = await getDoc(doc(db, "songOfDay", k));
+      if (k === key && snap.exists()) paintSong(snap.data().song);
+    } catch (e) {
+      console.warn("opening song", e);
+    }
+  };
+  paintMet();
+  loadSong();
+
+  if (previewing) {
+    // Maz is only looking: these are hers to do.
+    for (const b of $$(".wait-row", el)) b.onclick = () => toast(`Only ${NAMES.nena} can do this one`);
+  } else {
+    songBtn.onclick = async () => {
+      const song = await pickSong({ title: "The song it opens with" });
+      if (!song) return;
+      songBtn.disabled = true;
+      const day = dayKey(launchAt());
+      const saved = await setSong(day, song);
+      songBtn.disabled = false;
+      if (saved && day === key) paintSong(song);
+      toast(saved ? "That's the one it opens with" : "That didn't save. Try again when you're online.");
+    };
+    starBtn.onclick = async () => {
+      buzz(12);
+      starBtn.classList.remove("pop");
+      void starBtn.offsetWidth;
+      if (!reduceMotion()) starBtn.classList.add("pop");
+      try {
+        await addStar(1);
+        toast(`A star for ${NAMES.maz}`);
+      } catch {
+        toast("The star didn't go through. Try again.");
+      }
+    };
+    $("#w-line", el).onclick = lineSheet;
+  }
+  return (w) => {
+    if (w === "stars") paintMet();
+    if (w === "settings") loadSong();
+  };
+}
+
+/** The midnight moment: a sealed envelope that opens into the mailbox. */
+export function mountOpening(el, { onDone }) {
+  const newYear = dayKey().slice(5) === "01-01";
+  el.innerHTML = `
+    <div class="center-stack opening">
+      <p class="eyebrow">Side C · ${esc(dayKey(launchAt()).slice(0, 4))}</p>
+      <h1 class="title">${newYear ? `Happy new year, ${esc(NAMES.nena)}` : `It's open, ${esc(NAMES.nena)}`}</h1>
+      <p class="muted">A mailbox, for the two of you.</p>
+      <div class="envelope envelope-lg">
+        <svg class="flap" viewBox="0 0 300 200" preserveAspectRatio="none" aria-hidden="true"><path d="M0 0 L150 124 L300 0" /></svg>
+        <button class="seal-button" id="op-seal" aria-label="Break the seal and open the mailbox">${sealHtml("now", 84, "seal-big")}</button>
+      </div>
+      <p class="hand">break the seal</p>
+    </div>`;
+  $("#op-seal", el).onclick = (e) => {
+    const b = e.currentTarget;
+    b.disabled = true;
+    buzz(25);
+    const calm = reduceMotion();
+    $(".seal", b).classList.add(calm ? "fade-out" : "breaking");
+    if (!calm) $(".opening", el).classList.add("leaving");
+    setTimeout(onDone, calm ? 200 : 900);
+  };
+}
+
+/* ---------------- Home Screen help (iPhone) ---------------- */
+
+/* Real screenshots go in assets/install/step-1.png and step-2.png. Until they
+   exist, these drawings are shown instead. */
+const DRAWN = [
+  `<svg viewBox="0 0 240 150" role="img" aria-label="Safari's bottom bar with the Share button circled">
+    <rect class="i-screen" x="1" y="-30" width="238" height="179" rx="18" />
+    <path class="i-line" d="M24 18 H150 M24 34 H200 M24 50 H176" />
+    <rect class="i-bar" x="12" y="82" width="216" height="50" rx="25" />
+    <path class="i-ink" d="M38 100 L30 107 L38 114" />
+    <rect class="i-field" x="54" y="93" width="84" height="28" rx="14" />
+    <g class="i-hot"><path d="M166 104 H160 V121 H180 V104 H174 M170 112 V94 M164 100 L170 94 L176 100" /></g>
+    <circle class="i-ring" cx="170" cy="107" r="21" />
+    <g class="i-dots"><circle cx="202" cy="107" r="2.2" /><circle cx="209" cy="107" r="2.2" /><circle cx="216" cy="107" r="2.2" /></g>
+  </svg>`,
+  `<svg viewBox="0 0 240 150" role="img" aria-label="The share list with Add to Home Screen circled">
+    <rect class="i-screen" x="1" y="1" width="238" height="179" rx="18" />
+    <rect class="i-bar" x="16" y="16" width="208" height="122" rx="12" />
+    <path class="i-line" d="M32 36 H130 M16 56 H224 M16 98 H224 M32 118 H112" />
+    <text class="i-text" x="32" y="82">Add to Home Screen</text>
+    <rect class="i-ink" x="190" y="67" width="20" height="20" rx="5" /><path class="i-ink" d="M200 72 V82 M195 77 H205" />
+    <rect class="i-ring" x="20" y="60" width="200" height="34" rx="9" />
+  </svg>`,
+];
+const picture = (n) => `<div class="step-pic" data-step="${n}">${DRAWN[n - 1]}<img src="assets/install/step-${n}.png" alt="Screenshot of step ${n}" hidden /></div>`;
+
+const stepsHtml = () => `
+  <ol class="install-steps">
+    <li><p>In Safari, tap <b>Share</b>. If you don't see it, tap <b>•••</b> first.</p>${picture(1)}</li>
+    <li><p>Scroll down and tap <b>Add to Home Screen</b>. Leave <b>Open as Web App</b> on, then tap <b>Add</b>.</p>${picture(2)}</li>
+  </ol>`;
+
+function showPictures(el) {
+  $$(".step-pic img", el).forEach((img) => {
+    const use = () => {
+      if (!img.naturalWidth) return;
+      img.hidden = false;
+      $("svg", img.parentElement).remove();
+    };
+    if (img.complete) use();
+    else img.onload = use;
+  });
+}
+
+/** The first thing an iPhone sees in the browser, before signing in. */
+export function mountInstall(el, { onSkip }) {
+  el.innerHTML = `
+    <div class="center-stack install-page">
+      <img class="install-icon" src="assets/icons/apple-touch-icon.png" alt="" width="72" height="72" />
+      <h1 class="title">First, put it on your Home Screen</h1>
+      <p class="muted">Then open it from the new icon. It stays signed in there${pushReady() ? ", and it can let you know when something arrives" : ""}.</p>
+      ${insideOtherApp() ? `<p class="banner">You're inside another app right now. Open this page in <b>Safari</b> first.</p>` : ""}
+      ${stepsHtml()}
+      <button class="link" id="install-skip">not now, open it here</button>
+    </div>`;
+  showPictures(el);
+  $("#install-skip", el).onclick = onSkip;
+}
+
+export function installSheet() {
+  const s = openSheet(`<h3 class="sheet-title">Keep it on your Home Screen</h3>${stepsHtml()}<p class="muted">Then open it from the new icon and sign in once more.</p>`, { label: "Add to Home Screen" });
+  showPictures(s.el);
+}

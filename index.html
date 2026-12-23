@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en" data-theme="paper">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#f6efe4" />
+    <meta name="robots" content="noindex, nofollow" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="Until Utopia" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+    <title>Until Utopia</title>
+    <link rel="manifest" href="manifest.webmanifest" />
+    <link rel="icon" href="assets/icons/icon-192.png" sizes="192x192" />
+    <link rel="apple-touch-icon" href="assets/icons/apple-touch-icon.png" />
+    <script>
+      /* Theme before paint: auto = paper 06:00–17:59 in Asia/Riyadh, ink otherwise. */
+      (function () {
+        var pref = "auto";
+        try { pref = JSON.parse(localStorage.getItem("b2b:theme")) || "auto"; } catch (e) {}
+        var t = pref;
+        if (pref !== "paper" && pref !== "ink") {
+          var h = +new Intl.DateTimeFormat("en-US", { timeZone: "Asia/Riyadh", hour: "numeric", hourCycle: "h23" }).format(new Date());
+          t = h >= 6 && h < 18 ? "paper" : "ink";
+        }
+        document.documentElement.dataset.theme = t;
+        document.querySelector('meta[name="theme-color"]').content = t === "ink" ? "#16131f" : "#f6efe4";
+      })();
+    </script>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,400;0,9..144,600;1,9..144,400&family=DM+Sans:wght@400;500;700&family=Gaegu:wght@400;700&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="assets/css/app.css?v=20" />
+  </head>
+  <body>
+    <div class="grain" aria-hidden="true"></div>
+
+    <div class="col">
+      <main id="screen" class="screen" tabindex="-1">
+        <div class="boot" aria-live="polite"><p class="muted">opening the mailbox…</p></div>
+      </main>
+    </div>
+
+    <!-- one shared mini player, above the tab bar -->
+    <div class="player" id="player" hidden>
+      <div class="player-head">
+        <span class="player-label" id="player-label">now playing</span>
+        <button class="player-close" id="player-close" aria-label="Close player">×</button>
+      </div>
+      <div id="player-embed" class="player-embed"></div>
+    </div>
+
+    <nav class="tabs" id="tabs" aria-label="Sections" hidden>
+      <a href="#/home" data-tab="home"><span aria-hidden="true">⌂</span>Home</a>
+      <a href="#/letters" data-tab="letters"><span aria-hidden="true">✉&#xFE0E;</span>Letters</a>
+      <a href="#/someday" data-tab="someday"><span aria-hidden="true">✧</span>Someday</a>
+      <a href="#/records" data-tab="records"><span aria-hidden="true">◎</span>Records</a>
+    </nav>
+
+    <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+    <script type="module" src="assets/js/main.js?v=20"></script>
+  </body>
+</html>

@@ -1587,7 +1587,7 @@ main {
   font-weight: 600;
   font-size: 4.4rem;
   line-height: 0.86;
-  color: #e9c46a;
+  color: #ee9a8e;
 }
 .flame {
   position: absolute;
@@ -1701,7 +1701,7 @@ main {
   content: "";
   position: absolute;
   inset: 10px;
-  border: 1.5px dashed #b8902f;
+  border: 1.5px dashed #c2524a;
   border-radius: 2px;
 }
 .sleeve-front b {

@@ -317,8 +317,8 @@ async function fetchSongs(songs, { say, stopped }) {
 /* ---------------- the page ---------------- */
 
 const STYLE = `
-:root{--bg:#f6efe4;--paper:#fffaf2;--line:#e3d5c2;--ink:#3a2e2a;--muted:#756055;--accent:#a83f5b;--gold:#80621a;color-scheme:light}
-@media (prefers-color-scheme:dark){:root{--bg:#16131f;--paper:#221d2c;--line:#3a3150;--ink:#efe6d8;--muted:#a99db8;--accent:#e07a93;--gold:#e9c46a;color-scheme:dark}}
+:root{--bg:#f6efe4;--paper:#fffaf2;--line:#e3d5c2;--ink:#3a2e2a;--muted:#756055;--accent:#a83f5b;--rose:#a03c37;color-scheme:light}
+@media (prefers-color-scheme:dark){:root{--bg:#16131f;--paper:#221d2c;--line:#3a3150;--ink:#efe6d8;--muted:#a99db8;--accent:#e07a93;--rose:#ee9a8e;color-scheme:dark}}
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 "DM Sans","Segoe UI",system-ui,sans-serif;overflow-wrap:anywhere}
 main{max-width:640px;margin:0 auto;padding:32px 16px 80px}
@@ -402,7 +402,7 @@ export function pageHtml(data, files = new Map(), loss = []) {
     "Shapes in the sky",
     (data.shapes || [])
       .map(
-        (s) => `<article class="card"><svg class="sky shape" viewBox="0 0 100 140" aria-hidden="true"><path d="${pathOf(s.points, s.closed)}" fill="none" stroke="#e9c46a" stroke-width=".9"/>${s.points.map((p) => `<circle cx="${p.x}" cy="${p.y}" r="1.8" fill="#e9c46a"/>`).join("")}</svg>
+        (s) => `<article class="card"><svg class="sky shape" viewBox="0 0 100 140" aria-hidden="true"><path d="${pathOf(s.points, s.closed)}" fill="none" stroke="#ee9a8e" stroke-width=".9"/>${s.points.map((p) => `<circle cx="${p.x}" cy="${p.y}" r="1.8" fill="#ee9a8e"/>`).join("")}</svg>
           <small>${when(s.night)} · drawn by ${esc(s.by)}${s.waiting ? " · still to come" : ""}</small>${s.text ? `<div class="text">${text(s.text)}</div>` : ""}</article>`,
       )
       .join(""),
@@ -445,9 +445,9 @@ function skyHtml() {
   const total = S.stars.reduce((a, s) => a + (s.count || 0), 0);
   const scale = Math.min(1, Math.max(0.5, Math.sqrt(300 / Math.max(1, total))));
   const lines = joinedDays(S.stars, S.p).map(({ a, b }) => `<path d="M${n(a.x)} ${n(a.y)}L${n(b.x)} ${n(b.y)}" stroke="#a99db8" stroke-width=".25" opacity=".7"/>`);
-  const stars = [...S.stars].flatMap((s) => starSpots(s, nena).map((p) => `<circle cx="${n(p.x)}" cy="${n(p.y)}" r="${n(p.size * scale)}" fill="${s.by === nena ? "#e07a93" : "#e9c46a"}"/>`));
+  const stars = [...S.stars].flatMap((s) => starSpots(s, nena).map((p) => `<circle cx="${n(p.x)}" cy="${n(p.y)}" r="${n(p.size * scale)}" fill="${s.by === nena ? "#ee9a8e" : "#efe6d8"}"/>`));
   return `<svg class="sky" viewBox="0 0 100 140" role="img" aria-label="Our sky">${lines.join("")}${stars.join("")}</svg>
-    <p class="muted">${total} star${total === 1 ? "" : "s"}. ${esc(plainName(nena))}'s are pink, ${esc(plainName(S.p.mazUid))}'s are gold.</p>`;
+    <p class="muted">${total} star${total === 1 ? "" : "s"}. ${esc(plainName(nena))}'s are pink, ${esc(plainName(S.p.mazUid))}'s are cream.</p>`;
 }
 
 function sideBHtml(b) {

@@ -15,8 +15,8 @@
   --muted: #756055;
   --accent: #c0516e;
   --accent-text: #a83f5b;
-  --gold: #a8812a;
-  --gold-text: #80621a; /* gold words; --gold is for borders, fills and stars */
+  --rose: #c2524a;
+  --rose-text: #a03c37; /* rose words; --rose is for borders, fills and stars */
   --done: #56704f;
   --seal-ring: transparent;
   --sky: #1c1826;
@@ -36,8 +36,8 @@
   --muted: #a99db8;
   --accent: #c0516e;
   --accent-text: #e07a93;
-  --gold: #e9c46a;
-  --gold-text: #e9c46a;
+  --rose: #ee9a8e;
+  --rose-text: #ee9a8e;
   --done: #8fb187;
   --seal-ring: #3a3150;
   --sky: #110e19;
@@ -251,7 +251,7 @@ body.has-player .screen {
   color: var(--muted);
 }
 .gold {
-  color: var(--gold-text);
+  color: var(--rose-text);
 }
 .calm {
   text-align: center;
@@ -841,7 +841,7 @@ body:not(.in-app) .player {
   border-radius: 50%;
   border: 1px dashed var(--line-dashed);
   background: transparent;
-  color: var(--gold);
+  color: var(--rose);
   font-size: calc(30px * var(--t-big));
   line-height: 1;
 }
@@ -855,14 +855,14 @@ body:not(.in-app) .player {
 }
 .bday-card {
   border-style: dashed;
-  border-color: var(--gold);
+  border-color: var(--rose);
   justify-content: center;
 }
 .bday-seal {
   width: 46px;
   height: 46px;
   border-radius: 50%;
-  background: #a8812a;
+  background: #b5473f;
   color: #fff;
   display: grid;
   place-items: center;
@@ -898,7 +898,7 @@ body:not(.in-app) .player {
   height: 18px;
   border: 1.5px solid var(--ink);
   border-radius: 2px;
-  background: var(--gold);
+  background: var(--rose);
   position: relative;
 }
 .window::before,
@@ -1096,6 +1096,11 @@ body:not(.in-app) .player {
 .seal-pick.on {
   border-color: var(--ink);
 }
+/* room for two lines, so the button below stays put */
+.seal-means {
+  margin: 8px 0 0;
+  min-height: 3em;
+}
 /* a letter that isn't sealed yet */
 .seal-none {
   background: none;
@@ -1204,7 +1209,7 @@ body:not(.in-app) .player {
   box-shadow: var(--shadow);
 }
 .record-gold {
-  border: 1.5px dashed var(--gold);
+  border: 1.5px dashed var(--rose);
 }
 .record-text {
   display: flex;
@@ -1244,7 +1249,7 @@ body:not(.in-app) .player {
   color: var(--ink);
 }
 .disc-gold span {
-  background: #a8812a;
+  background: #b5473f;
   color: #fff;
   font-size: calc(var(--d) * 0.2);
 }
@@ -1254,14 +1259,14 @@ body:not(.in-app) .player {
 }
 .disc-sky span {
   background: transparent;
-  color: var(--gold);
+  color: var(--rose);
 }
 .disc-big {
   --d: 150px;
   margin: 10px auto 14px;
 }
 .disc.sealed {
-  outline: 2px dashed var(--gold);
+  outline: 2px dashed var(--rose);
   outline-offset: 6px;
 }
 .disc.spinning {
@@ -1386,7 +1391,7 @@ body:not(.in-app) .player {
   }
 }
 .sky .star-n {
-  fill: #e9c46a;
+  fill: #ee9a8e;
 }
 .sky .star-m {
   fill: var(--star-m);
@@ -1401,7 +1406,7 @@ body:not(.in-app) .player {
 }
 .sky .ripple {
   fill: none;
-  stroke: #e9c46a;
+  stroke: #ee9a8e;
   stroke-width: 0.3;
   animation: ripple 0.8s ease-out forwards;
 }
@@ -1443,8 +1448,8 @@ body:not(.in-app) .player {
   vertical-align: 0;
 }
 .dot-n {
-  background: #e9c46a;
-  box-shadow: 0 0 0 1px #b8902f;
+  background: #ee9a8e;
+  box-shadow: 0 0 0 1px #c2524a;
 }
 .dot-m {
   background: #efe6d8;
@@ -1494,7 +1499,7 @@ body:not(.in-app) .player {
   flex-direction: column;
 }
 .countdown-gold div {
-  border: 1px dashed var(--gold);
+  border: 1px dashed var(--rose);
 }
 .countdown b {
   font-family: "Fraunces", Georgia, serif;
@@ -1526,7 +1531,7 @@ body:not(.in-app) .player {
   justify-content: space-between;
   margin-top: 16px;
   padding-top: 14px;
-  border-top: 1px dashed var(--gold);
+  border-top: 1px dashed var(--rose);
 }
 .switch-row p {
   margin: 2px 0 0;
@@ -1917,8 +1922,8 @@ body.has-player .toast {
   font-style: normal;
   font-family: "DM Sans", sans-serif;
   font-size: calc(11.5px * var(--t));
-  color: var(--gold-text);
-  border: 1px dashed var(--gold);
+  color: var(--rose-text);
+  border: 1px dashed var(--rose);
   border-radius: 2px;
   padding: 0 6px;
 }
@@ -1934,7 +1939,7 @@ body.has-player .toast {
   margin-bottom: 8px;
 }
 .hint-new {
-  border-color: var(--gold);
+  border-color: var(--rose);
 }
 .hint small {
   color: var(--muted);
@@ -1948,7 +1953,7 @@ body.has-player .toast {
   overflow-wrap: anywhere;
 }
 .bday-hint {
-  color: var(--gold-text);
+  color: var(--rose-text);
   font-size: calc(12px * var(--t));
   font-weight: 500;
 }
@@ -1997,7 +2002,7 @@ body.has-player .toast {
   stroke: var(--line-dashed);
 }
 .arm .arm-pin {
-  fill: var(--gold);
+  fill: var(--rose);
   stroke: none;
 }
 .arm path {
@@ -2136,7 +2141,7 @@ body.has-player .toast {
   color: var(--accent-text);
 }
 .news-icon.gold {
-  color: var(--gold);
+  color: var(--rose);
 }
 .gift-card {
   display: flex;
@@ -2144,7 +2149,7 @@ body.has-player .toast {
   gap: 14px;
   margin-bottom: 14px;
   text-decoration: none;
-  border: 1.5px dashed var(--gold);
+  border: 1.5px dashed var(--rose);
 }
 .install {
   display: flex;
@@ -2500,7 +2505,7 @@ body.has-player .toast {
   font-size: calc(18px * var(--t));
 }
 .wait-row > span.gold:first-child {
-  color: var(--gold);
+  color: var(--rose);
 }
 .wait-row > span:last-child {
   min-width: 0;
@@ -3577,8 +3582,8 @@ input[type="search"]::-webkit-search-cancel-button {
     --muted: #4f3c35;
     --accent: #a83f5b;
     --accent-text: #8a2c47;
-    --gold: #80621a;
-    --gold-text: #5f4812;
+    --rose: #8f332f;
+    --rose-text: #752722;
     --done: #3d5238;
   }
   [data-theme="ink"] {
@@ -3589,8 +3594,8 @@ input[type="search"]::-webkit-search-cancel-button {
     --muted: #d0c6dc;
     --accent: #a83f5b;
     --accent-text: #f09ab0;
-    --gold: #e9c46a;
-    --gold-text: #e9c46a;
+    --rose: #f6b7ac;
+    --rose-text: #f6b7ac;
     --done: #b4d1ad;
   }
   :focus-visible {
@@ -3680,12 +3685,12 @@ body.has-night {
   fill: #efe6d8;
 }
 .night-star.on {
-  fill: #e9c46a;
+  fill: #ee9a8e;
 }
 .night-line,
 .night-lead {
   fill: none;
-  stroke: #e9c46a;
+  stroke: #ee9a8e;
   stroke-width: 0.7;
   stroke-linecap: round;
   stroke-linejoin: round;
@@ -3698,7 +3703,7 @@ body.has-night {
 }
 .night-ring {
   fill: none;
-  stroke: #e9c46a;
+  stroke: #ee9a8e;
   stroke-width: 0.5;
   transform-box: fill-box;
   transform-origin: center;
@@ -3769,7 +3774,7 @@ body.has-night {
   text-decoration-color: #a99db8;
 }
 .night-btn:focus-visible {
-  outline: 2px solid #e9c46a;
+  outline: 2px solid #ee9a8e;
   outline-offset: 2px;
 }
 /* For a keyboard or a screen reader: it shows when it's reached that way. */
@@ -3822,14 +3827,14 @@ body.has-night {
 .shape-pic path,
 .draw-box path {
   fill: none;
-  stroke: #e9c46a;
+  stroke: #ee9a8e;
   stroke-width: 1;
   stroke-linejoin: round;
   stroke-linecap: round;
 }
 .shape-pic circle,
 .draw-box .star {
-  fill: #e9c46a;
+  fill: #ee9a8e;
 }
 .shape-when {
   text-align: center;
@@ -3875,13 +3880,13 @@ body.has-night {
 }
 .sky .hung-line {
   fill: none;
-  stroke: #e9c46a;
+  stroke: #ee9a8e;
   stroke-width: 0.22;
   stroke-linejoin: round;
   opacity: 0.45;
 }
 .sky .hung circle {
-  fill: #e9c46a;
+  fill: #ee9a8e;
   opacity: 0.6;
 }
 .sky .hung-touch {

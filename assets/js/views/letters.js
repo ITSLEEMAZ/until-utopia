@@ -551,6 +551,7 @@ export function writeLetter(id) {
            .map(([k, s]) => `<button class="seal-pick" data-design="${k}" aria-label="${esc(s.name)} seal" aria-pressed="false">${sealHtml(k, 36)}</button>`)
            .join("")}
        </div>
+       <p class="muted small seal-means" id="w-means" role="status"></p>
      </div>
      <p class="form-msg" id="w-msg" role="alert"></p>
      <button class="btn btn-primary btn-block" id="w-send">Seal and send</button>
@@ -611,6 +612,8 @@ export function writeLetter(id) {
       b.classList.toggle("on", b.dataset.design === d);
       b.setAttribute("aria-pressed", b.dataset.design === d);
     });
+    // The design is only the look: when it opens is chosen above.
+    $("#w-means", el).textContent = SEALS[d].means + (d === currentSealKind() ? "" : " Only the look changes: it still opens the way you chose above.");
   };
 
   const paintMore = () => {

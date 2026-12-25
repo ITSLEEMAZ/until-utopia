@@ -41,9 +41,9 @@ const back = (href = "#/records", label = "Records") => `<a class="back" href="$
 function bdayLine() {
   if (birthdayOpen()) return "open now ★";
   const b = birthdayAt();
-  if (!b) return "sealed in gold · opens in February";
+  if (!b) return "sealed in rose · opens in February";
   const d = Math.ceil(until(b).ms / 864e5);
-  return d <= 1 ? "sealed in gold · opens at midnight" : `sealed in gold · opens in ${d} days`;
+  return d <= 1 ? "sealed in rose · opens at midnight" : `sealed in rose · opens in ${d} days`;
 }
 
 function list() {
@@ -278,7 +278,7 @@ async function birthday() {
     ${back()}
     <div class="bday-locked">
       <div class="disc disc-gold disc-big${open ? "" : " sealed"}" aria-hidden="true"><span>B</span></div>
-      <p class="meta">Side B · Feb 2027 · ${open ? "open" : "sealed in gold"}</p>
+      <p class="meta">Side B · Feb 2027 · ${open ? "open" : "sealed in rose"}</p>
       <h1 class="page-title">${who} birthday record</h1>
       ${
         open

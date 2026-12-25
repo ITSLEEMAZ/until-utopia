@@ -646,7 +646,7 @@ window.startSideB = function startSideB(firstVisit) {
     size();
     addEventListener("resize", size);
     for (let i = 0; i < 40; i++) stars.push({ x: Math.random(), y: Math.random(), r: Math.random() * 1.2 + 0.4, p: Math.random() * 6, mine: false });
-    // Their real sky, in gold.
+    // Their real sky, in rose.
     for (let i = 0; i < Math.min(SKY, 220); i++) stars.push({ x: Math.random(), y: Math.random() * 0.86, r: Math.random() * 0.9 + 1.2, p: Math.random() * 6, mine: false, ours: true });
     if (SKY) label.textContent = SKY === 1 ? "our first star is up here" : `all ${SKY} of our stars are up here`;
     c.addEventListener("pointerdown", (e) => {
@@ -664,7 +664,7 @@ window.startSideB = function startSideB(firstVisit) {
       ctx.clearRect(0, 0, w, h);
       for (const s of stars) {
         ctx.globalAlpha = reduceMotion ? 0.8 : 0.45 + 0.55 * Math.abs(Math.sin(s.p + t / 900));
-        ctx.fillStyle = s.mine ? "#ff8cc6" : s.ours ? "#e9c46a" : "#cfe6ff";
+        ctx.fillStyle = s.mine ? "#ff8cc6" : s.ours ? "#ee9a8e" : "#cfe6ff";
         if (s.mine) {
           ctx.shadowColor = "#ff3d9a";
           ctx.shadowBlur = 12 * dpr;

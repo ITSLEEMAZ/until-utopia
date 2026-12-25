@@ -2,7 +2,7 @@
    What's saved is always one whole version. Its files are fetched together when this worker is
    installed and never replaced afterwards, so two versions can't meet in one page. Firebase traffic
    is never touched. */
-const V = "28";
+const V = "29";
 const CACHE = "b2b-v" + V;
 const FONTS = "b2b-fonts";
 const PATIENCE = 3500; // a connection that's slower than this gets the saved copy

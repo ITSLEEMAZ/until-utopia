@@ -37,17 +37,66 @@ export const store = {
   },
 };
 
+/* A star, a stamp, "we did it": without a connection they're kept on the phone and go by themselves
+   later, and the database only answers then. So nobody waits for that answer.
+   True once it's saved, false when it's on its way; throws when it was refused. */
+export const LATER = "Saved. It goes when you're back online.";
+export function sent(going) {
+  going.catch(() => {});
+  if (!navigator.onLine) return Promise.resolve(false);
+  return Promise.race([going.then(() => true), new Promise((ok) => setTimeout(() => ok(false), 4000))]);
+}
+
+/* What stays on this phone after signing out: how it looks, what was put away, and what the bell
+   needs. No words of theirs, except what isn't sent yet: that goes only when `whose` says so. */
+const STAYS = /^b2b:(theme$|text$|opened-c$|how-seen$|install-hidden$|bell-|push-|seen:|suggestions-|rec-unfinished$|wipe$)/;
+const WORDS = /^b2b:(unsent|words):/;
+export function forgetPrivate(whose = "") {
+  try {
+    const all = Array.from({ length: localStorage.length }, (_, i) => localStorage.key(i));
+    for (const k of all) {
+      const theirs = WORDS.test(k) && k.split(":")[2] !== whose;
+      if ((k.startsWith("b2b:") && !STAYS.test(k) && !theirs) || (k.startsWith("b2b-sideb:") && k !== "b2b-sideb:seen")) localStorage.removeItem(k);
+    }
+  } catch {}
+}
+
 let toastTimer;
 export function toast(msg) {
   const t = $("#toast");
-  t.textContent = msg;
+  t.textContent = "";
+  t.textContent = msg; // again, so the same words are read out twice too
   t.classList.add("show");
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => t.classList.remove("show"), 2600);
+  toastTimer = setTimeout(() => t.classList.remove("show"), Math.max(2600, 1200 + msg.length * 60)); // time to read a longer one
+}
+
+/* ---------- where the focus was ---------- */
+/* What to look for when the page has been drawn again and the button itself is gone. */
+function wayTo(el) {
+  if (!el || el === document.body || !el.matches) return "";
+  if (el.id) return "#" + CSS.escape(el.id);
+  const a = [...el.attributes].find((x) => /^data-|^href$/.test(x.name) && x.value);
+  return a ? `${el.localName}[${a.name}="${CSS.escape(a.value)}"]` : "";
+}
+/** Draw `root` again without losing the button someone was on. */
+export function keepFocus(root, draw) {
+  const was = root && root.contains(document.activeElement) ? document.activeElement : null;
+  const way = wayTo(was);
+  draw();
+  if (!was || was.isConnected || !way) return;
+  const now = root.querySelector(way);
+  if (now) now.focus({ preventScroll: true });
 }
 
 /* ---------- bottom sheets (centered dialog on wide screens) ---------- */
 const stack = [];
+let named = 0;
+/* Only the top one can be reached, also with VoiceOver. (The player stays: it's in front.) */
+const quiet = () => {
+  for (const el of [$(".col"), $("#tabs")]) if (el) el.inert = stack.length > 0;
+  stack.forEach((s, i) => (s.el.inert = i < stack.length - 1));
+};
 
 export function openSheet(html, { onClose, className = "", label = "" } = {}) {
   const wrap = document.createElement("div");
@@ -58,6 +107,11 @@ export function openSheet(html, { onClose, className = "", label = "" } = {}) {
       <div class="sheet-body">${html}</div>
     </div>`;
   const last = document.activeElement;
+  const way = wayTo(last);
+  if (!label && $(".sheet-title", wrap)) {
+    $(".sheet-title", wrap).id = "sheet-title-" + ++named;
+    $(".sheet", wrap).setAttribute("aria-labelledby", "sheet-title-" + named);
+  }
   document.body.appendChild(wrap);
   document.body.classList.add("has-sheet");
   requestAnimationFrame(() => wrap.classList.add("in"));
@@ -71,7 +125,10 @@ export function openSheet(html, { onClose, className = "", label = "" } = {}) {
       wrap.classList.remove("in");
       setTimeout(() => wrap.remove(), reduceMotion() ? 0 : 220);
       if (!stack.length) document.body.classList.remove("has-sheet");
-      if (last && last.focus) last.focus({ preventScroll: true });
+      quiet();
+      // Back to where it was opened from, or to the page when that's gone.
+      const back = last && last !== document.body && last.isConnected ? last : (way && document.querySelector(way)) || $("#screen");
+      if (back) back.focus({ preventScroll: true });
       onClose && onClose();
     },
   };
@@ -79,8 +136,41 @@ export function openSheet(html, { onClose, className = "", label = "" } = {}) {
     if (e.target === wrap || e.target.closest("[data-close]")) entry.close();
   });
   stack.push(entry);
+  quiet();
   setTimeout(() => $(".sheet-close", wrap).focus({ preventScroll: true }), 30);
   return entry;
+}
+
+/* An iPhone's keyboard covers the page without telling it. While it's up, a sheet keeps to what can
+   still be seen, so its end can be reached and what was tapped stays in sight. */
+const seen = window.visualViewport;
+let tapped = null; // where in the sheet the finger was, before the keyboard came
+function makeRoom() {
+  const html = document.documentElement;
+  const box = document.activeElement;
+  const up = !!box && box.matches("input, textarea, select") && seen.scale < 1.05 && html.clientHeight - seen.height > 120;
+  const was = html.classList.contains("keyboard");
+  html.classList.toggle("keyboard", up);
+  if (!up) return;
+  html.style.setProperty("--seen-top", seen.offsetTop + "px");
+  html.style.setProperty("--seen-height", seen.height + "px");
+  const sheet = !was && box.closest(".sheet");
+  if (!sheet) return;
+  if (tapped && tapped.box === box) {
+    if (tapped.y > sheet.clientHeight - 50) sheet.scrollTop += tapped.y - sheet.clientHeight * 0.5;
+  } else {
+    const under = box.getBoundingClientRect().bottom - sheet.getBoundingClientRect().bottom + 16;
+    if (under > 0 && box.localName !== "textarea") sheet.scrollTop += under;
+  }
+}
+if (seen) {
+  seen.addEventListener("resize", makeRoom);
+  seen.addEventListener("scroll", () => document.documentElement.classList.contains("keyboard") && makeRoom());
+  addEventListener("focusout", () => setTimeout(makeRoom, 100));
+  addEventListener("pointerdown", (e) => {
+    const sheet = e.target.closest && e.target.closest(".sheet");
+    tapped = sheet && { box: e.target, y: e.clientY - sheet.getBoundingClientRect().top };
+  });
 }
 
 export const closeAllSheets = () => [...stack].reverse().forEach((s) => s.close());
@@ -102,6 +192,18 @@ addEventListener("keydown", (e) => {
   if (at >= 0 && step === (e.shiftKey ? -1 : 1) && top.el.contains(next) === top.el.contains(inside[at])) return;
   e.preventDefault();
   next.focus();
+});
+
+/* One of several: the arrows go from one to the next, as in any such list. */
+addEventListener("keydown", (e) => {
+  const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
+  const group = step && e.target.closest && e.target.closest("[role=radiogroup]");
+  if (!group || !e.target.matches("[role=radio]")) return;
+  const all = $$("[role=radio]", group).filter((x) => !x.disabled && x.getClientRects().length);
+  const next = all.at((all.indexOf(e.target) + step) % all.length);
+  e.preventDefault();
+  next.focus();
+  next.click();
 });
 
 /** A calm yes/no question in a small sheet. Resolves true/false. */

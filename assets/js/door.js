@@ -1,18 +1,41 @@
 /* Two lights at the door: in the last hour before it opens, one small light for
    each of them who is on the countdown. It says nothing about who is missing.
    Everything here fails quietly: the opening never waits for it. */
-import { S, launchAt } from "./state.js";
-import { db, doc, collection, setDoc, onSnapshot, serverTimestamp } from "./fb.js";
+import { S, launchAt, serverNow, takeClock } from "./state.js";
+import { isDenied } from "./ui.js";
+import { db, doc, collection, setDoc, getDocFromServer, onSnapshot, serverTimestamp } from "./fb.js";
 
 const HOUR = 36e5;
 const BEAT = 30000; // how often I say I'm here
 const GONE = 90000; // how long a light stays after the last word
 
 /** Is it the last hour? */
-export const doorHour = (now = Date.now()) => {
+export const doorHour = (now = serverNow()) => {
   const left = launchAt() - now;
   return left > 0 && left <= HOUR;
 };
+
+/** What time is it really? Leaves a word at the door and reads when the server got it. True once it's known. */
+export async function askClock() {
+  if (!navigator.onLine) return false;
+  const ref = doc(db, "door", S.user.uid);
+  const slow = new Promise((_, no) => setTimeout(() => no(new Error("no answer")), 8000));
+  try {
+    await Promise.race([setDoc(ref, { at: serverTimestamp() }), slow]);
+    const here = Date.now();
+    const snap = await Promise.race([getDocFromServer(ref), slow]);
+    const at = snap.data() && snap.data().at;
+    if (!at) return false; // the light at the door is writing there at this moment
+    takeClock(at.toMillis() - here);
+    return true;
+  } catch (e) {
+    console.warn("clock", e);
+    if (!isDenied(e)) return false;
+    // It answered, but won't say. Never a reason to keep her out: this phone's clock has to do.
+    takeClock(0);
+    return true;
+  }
+}
 
 /** Light the door. onLights(1 or 2). Returns a stop function. */
 export function openDoor(onLights) {
@@ -54,7 +77,7 @@ export function openDoor(onLights) {
           if (d.id === theirs) theirAt = ms;
           if (d.id !== mine) continue;
           // A new word of mine just came back from the server: compare the two clocks.
-          if (!waiting && sent && ms > myAt) skew = ms - Date.now();
+          if (!waiting && sent && ms > myAt) takeClock((skew = ms - Date.now()));
           if (waiting) sent = true;
           myAt = Math.max(myAt, ms);
         }

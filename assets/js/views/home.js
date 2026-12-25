@@ -1,6 +1,6 @@
 /* Home: today's song, a waiting letter, today's line, stars, birthday, the light. */
 import { S, picksFor, setSongs, addStar, totalStars, birthdayAt, birthdayOpen, launchAt, toDate } from "../state.js";
-import { $, $$, esc, buzz, toast, reduceMotion, store } from "../ui.js";
+import { $, $$, esc, buzz, toast, keepFocus, reduceMotion, store, sent, LATER } from "../ui.js";
 import { moon, until, fmtWhen, dayKey, addDays } from "../time.js";
 import { queueCard, pickSongs } from "../songs.js";
 import { todaysQueue } from "../daily.js";
@@ -16,6 +16,7 @@ import { doorHour } from "../door.js";
 import { installSheet } from "./launch.js";
 import { canInstall } from "../device.js";
 import { canAsk, notificationsSheet } from "../push.js";
+import { mountSky } from "./shapes.js";
 
 let hintNote = { day: "", fresh: false };
 async function checkHint() {
@@ -66,8 +67,23 @@ export function update(what) {
     if (l) l.innerHTML = lightLine();
     return paintNews();
   }
+  if (what === "whys") return; // shown in the player, not here
   if (what === "suggestions") return paintDot();
   render();
+}
+
+/* Before it opens, what she left in the sky for him. One element for the whole day: Home is drawn
+   again often, and this shouldn't ask again each time. */
+let skyBox = null;
+function paintSky() {
+  const place = $("#home-sky", root);
+  if (!place) return;
+  const key = S.user.uid + dayKey();
+  if (skyBox && skyBox.dataset.key === key) return place.append(skyBox);
+  skyBox = document.createElement("div");
+  skyBox.dataset.key = key;
+  place.append(skyBox);
+  mountSky(skyBox);
 }
 
 /* In the last hour Maz can go and wait at the door too. */
@@ -91,7 +107,7 @@ function paintDot() {
 /* Only ever said when it happened: one star alone shows nothing. */
 const metLine = () => (metToday() ? "your stars met today" : "");
 
-const starTotal = () => `${totalStars()} star${totalStars() === 1 ? "" : "s"} in our sky`;
+const starTotal = () => (totalStars() ? `${totalStars()} star${totalStars() === 1 ? "" : "s"} in our sky` : "our sky");
 
 function paintNews() {
   const box = $("#news", root);
@@ -199,7 +215,8 @@ function lightLine() {
   return "";
 }
 
-function render() {
+const render = () => keepFocus(root, draw);
+function draw() {
   const m = moon();
   const preLaunch = Date.now() < launchAt();
   root.innerHTML = `
@@ -214,6 +231,7 @@ function render() {
         : ""
     }
     <div id="door" class="door-link"></div>
+    ${preLaunch && S.p.isMaz ? `<div id="home-sky" class="home-sky"></div>` : ""}
     ${giftCard()}
     <div id="news"></div>
     ${songCard()}
@@ -242,13 +260,14 @@ function render() {
         ? `<div class="card card-quiet install" id="bell-card"><button class="link" id="bell">Let me know when something arrives</button><button class="player-close" id="bell-x" aria-label="Hide this">×</button></div>`
         : ""
     }
-    <p class="meaning meaning-small"><b>until utopia</b>: everything we keep here, until we reach our perfect place.</p>
+    <p class="meaning meaning-small"><b>until utopia</b>: everything we keep here, until we get to ours.</p>
     ${S.p.isNena ? `<p class="suggest-link"><button class="link small" id="suggest">suggest something for this place</button></p>` : ""}
   `;
   $("#open-settings", root).onclick = ctx.settings;
   if ($("#suggest", root)) $("#suggest", root).onclick = suggestSheet;
   paintDot();
   paintDoor();
+  paintSky();
   if ($("#bell", root)) {
     $("#bell", root).onclick = () => notificationsSheet(() => !canAsk() && $("#bell-card", root)?.remove());
     $("#bell-x", root).onclick = () => {
@@ -300,8 +319,7 @@ function render() {
     void b.offsetWidth;
     if (!reduceMotion()) b.classList.add("pop");
     try {
-      await addStar(1);
-      toast(`A star for ${S.p.other}`);
+      toast((await sent(addStar(1))) ? `A star for ${S.p.other}` : LATER);
     } catch {
       toast("The star didn't go through. Try again.");
     }

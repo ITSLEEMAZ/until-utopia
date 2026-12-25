@@ -26,6 +26,17 @@ export function setThemePref(p) {
   applyTheme();
 }
 
+/* The size of the words. (index.html sets it too, before anything is drawn.) */
+export const SIZES = { normal: "Normal", large: "Large", larger: "Larger" };
+export const textPref = () => {
+  const p = store.get("text", "normal");
+  return Object.hasOwn(SIZES, p) ? p : "normal";
+};
+export function setTextPref(p) {
+  store.set("text", p);
+  document.documentElement.dataset.text = textPref();
+}
+
 export function initTheme() {
   applyTheme();
   setInterval(applyTheme, 60000);

@@ -1,9 +1,10 @@
 /* Side B loader. The record's words live in Firestore (birthday/sideB), which
    the rules keep sealed until midnight on her birthday (or Maz's switch). */
-import { auth, db, configured, people, onAuthStateChanged, doc, getDoc, collection, getDocs } from "../assets/js/fb.js";
+import { auth, db, configured, ready, people, onAuthStateChanged, doc, getDoc, collection, getDocs } from "../assets/js/fb.js";
 import { readOpened } from "../assets/js/state.js";
 import { takeProfiles } from "../assets/js/names.js";
 import { PLAYLIST } from "../assets/js/playlist.js";
+import { sideAPage, sideAPictures } from "../assets/js/sidea.js";
 import { unwrap } from "./unwrap.js";
 
 const app = document.getElementById("app");
@@ -21,9 +22,25 @@ const sealed = (msg) =>
     <p class="hand">${msg}</p>
     <a class="ghost-link" href="../#/birthday">back to the mailbox →</a>`);
 
+/* Some of last year's pictures are on this record too. They come from the database, like Side A itself;
+   until they're here (or when they aren't) their places stay plain. */
+let faces;
+async function sideA() {
+  try {
+    faces = faces || sideAPage().then(async (page) => new Map([...(page ? await sideAPictures(page) : [])].map(([name, blob]) => [name, URL.createObjectURL(blob)])));
+    const urls = await faces;
+    if (urls.has("TVG.png")) document.documentElement.style.setProperty("--side-a-face", `url("${urls.get("TVG.png")}")`);
+    app.querySelectorAll("img[data-side-a]").forEach((img) => urls.has(img.dataset.sideA) && (img.src = urls.get(img.dataset.sideA)));
+  } catch (e) {
+    console.warn("side a", e);
+    faces = null;
+  }
+}
+
 if (!configured) {
   sealed("not connected yet.");
 } else {
+  await ready;
   let started = false;
   let busy = false;
   let retry;
@@ -46,6 +63,7 @@ if (!configured) {
 
   async function load(user) {
     if (!user) return sealed("sign in at the mailbox first.");
+    sideA();
     let snap;
     try {
       snap = await readOpened(doc(db, "birthday", "sideB")); // it may have opened while this page was waiting
@@ -73,7 +91,8 @@ if (!configured) {
       stars.forEach((s) => (sky += s.data().count || 0));
     } catch {}
     window.SIDE_B = { ...data, CONFIG: { ...(data.CONFIG || {}), age: age ?? (data.CONFIG || {}).age ?? null }, SONGS: PLAYLIST, SKY: sky };
-    app.innerHTML = content.html || "";
+    app.innerHTML = (content.html || "").replace(/src="\.\.\/archive\/2025\/img\/([\w.-]+)"/g, 'data-side-a="$1"');
+    sideA();
     // The back link sits on its own line now; drop the dot that used to follow it.
     app.querySelectorAll(".cover > .eyebrow").forEach((p) => p.lastChild && p.lastChild.nodeType === 3 && (p.lastChild.data = p.lastChild.data.replace(/^\s*·\s*/, "")));
     // Content uploaded before the rename still carries an old site name on the cover.

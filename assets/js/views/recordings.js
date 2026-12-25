@@ -19,6 +19,10 @@ import {
   cancelUploads,
   roomForNext,
   uploadStops,
+  evened,
+  evenAll,
+  stopEvening,
+  uneven,
   recClip,
   letterUse,
   dayUse,
@@ -53,6 +57,7 @@ export async function loadList() {
     locked = isDenied(e);
   }
   onList();
+  paintEven();
   return list;
 }
 
@@ -63,9 +68,10 @@ const cover = (s) => coverHtml({ cover: okCover(s.cover) });
 export function mountUploads(el, { changed = () => {} } = {}) {
   box = el;
   onList = changed;
-  el.innerHTML = `<button class="btn btn-primary" id="rc-add">Add your songs</button><div id="rc-up" class="rc-up" hidden></div><p class="small" id="rc-note" role="status"></p>`;
+  el.innerHTML = `<button class="btn btn-primary" id="rc-add">Add your songs</button><div id="rc-up" class="rc-up" hidden></div><p class="small" id="rc-note" role="status"></p><div id="rc-even" class="rc-up" hidden></div>`;
   $("#rc-add", el).onclick = addSheet;
   paintUpload();
+  paintEven();
   loadList();
 }
 /** Something he should still find when he looks again. */
@@ -76,7 +82,8 @@ function paintUpload() {
   const el = box && $("#rc-up", box);
   if (!el) return;
   const b = theBatch();
-  $("#rc-add", box).disabled = !!(b && b.run);
+  $("#rc-add", box).disabled = !!(b && b.run) || !!even;
+  paintEven();
   el.hidden = !b;
   if (!b) return (el.innerHTML = "");
   const now = b.run ? "run" : "wait";
@@ -109,6 +116,59 @@ function paintUpload() {
   const going = items.length > 1 && !b.run.cancelled ? items.filter((i) => i.state === "save") : [];
   each.hidden = !going.length;
   each.innerHTML = going.map((i) => `<span><bdi>${esc(i.song.title)}</bdi><span>${Math.floor(i.part * 100)}%</span></span>`).join("");
+}
+
+/* ---------------- the same loudness for songs saved before ---------------- */
+
+let even = null; // { at, of, stopping } while it's going on
+
+function paintEven() {
+  const el = box && $("#rc-even", box);
+  if (!el) return;
+  const n = uneven(list || []).length;
+  el.hidden = !RECORDINGS || (!even && (!n || !!(batch && batch.run)));
+  if (el.hidden) return;
+  const now = even ? "run" : "wait";
+  if (el.dataset.now !== now) {
+    el.dataset.now = now;
+    el.innerHTML = even
+      ? `<p class="small" id="rc-ev"></p><progress aria-label="Evening out the volume"></progress><p class="muted small">Every song can still be played meanwhile. You can stop and go on another time.</p><button class="link small">stop</button>`
+      : `<p class="small" id="rc-ev"></p><button class="btn btn-quiet">Even out the volume</button>`;
+    $("button", el).onclick = even ? () => ((even.stopping = true), stopEvening(), paintEven()) : evenOut;
+  }
+  $("#rc-ev", el).textContent = !even ? `${recs(n)} may be louder or softer than the rest.` : even.stopping ? "stopping…" : `Evening out the volume… ${even.at + 1} of ${even.of}`;
+  if (even) Object.assign($("progress", el), { max: even.of, value: even.at });
+}
+
+async function evenOut() {
+  if (even || theBatch()?.run) return;
+  if (!navigator.onLine) return toast(NO_NET);
+  const ids = uneven(list || []).map((r) => r.id);
+  const user = S.user;
+  even = { at: 0, of: ids.length, stopping: false };
+  say("");
+  paintUpload();
+  let out = null;
+  try {
+    out = await evenAll(ids, (at) => ((even.at = at), paintEven()));
+  } catch (e) {
+    console.warn("volume", e);
+    out = { changed: 0, no: [], failed: 1, why: e };
+  }
+  const { stopping } = even;
+  even = null;
+  if (S.user !== user) return paintUpload();
+  const names = out ? out.no.map((id) => recordingsById().get(id)).filter(Boolean).map((r) => `“${r.song.title}”`) : [];
+  say(
+    !out ? "Another tab is evening them out already."
+    : [
+        stopping ? "Stopped." : out.failed ? (navigator.onLine ? "Some couldn't be saved. Try again." : "The connection dropped. Go on when you're back online.") : "Done.",
+        out.changed ? `${recs(out.changed)} changed.` : !stopping && !out.failed && !names.length && "They were fine already.",
+        names.length && `${names.join(", ")} can't be changed and ${names.length > 1 ? "play as they were" : "plays as it was"}.`,
+      ].filter(Boolean).join(" "),
+  );
+  paintUpload();
+  loadList();
 }
 
 /* ---------------- adding ---------------- */
@@ -197,6 +257,7 @@ function mountChoices(el, items, changed = () => {}) {
 const baseName = (f) => f.name.replace(/\.[^.]+$/, "").slice(0, 80);
 const reason = (e) => (e.code ? e.message : "This file can't be played. Use an .m4a or .mp3 file.");
 const NO_COVER = "Its cover couldn't be read, so it has none.";
+const NO_LEVEL = "Its volume can't be evened out, so it plays as it is.";
 
 /** Everything about a chosen file: its sound checked, and what its tags say.
     Afterwards only the file itself, the wave and the small cover are kept. */
@@ -220,6 +281,7 @@ async function lookAt(f) {
     } catch {
       note = NO_COVER;
     }
+  if (got.level && got.level.no) note = `${note} ${NO_LEVEL}`.trim();
   return { got, song, note };
 }
 
@@ -261,6 +323,8 @@ function addSheet() {
     $("#rc-hear", el).innerHTML = `<p class="muted small">listening to it…</p>`;
     try {
       const { got, song, note } = await lookAt(f);
+      URL.revokeObjectURL(got.url);
+      got.url = URL.createObjectURL(await evened(got.blob, got)); // as it will sound
       if (my !== look || !el.isConnected) return URL.revokeObjectURL(got.url);
       file = { ...got, file: f };
       const twin = (list || []).find((r) => same(r, { size: f.size, duration: got.duration }));
@@ -460,10 +524,10 @@ function paintReview() {
 
 /* The same fields as for one file. */
 function itemSheet(b, i) {
-  const url = URL.createObjectURL(i.file.slice(0, i.file.size, i.got.type));
+  let url = "";
   const sheet = openSheet(
     `<h3 class="sheet-title">Before it's saved</h3>
-     <div id="rc-hear"><audio controls preload="metadata" src="${url}"></audio><p class="muted small">${fmtTime(i.got.duration)} · ${fmtSize(i.file.size)}</p>${i.note ? `<p class="small">${i.note}</p>` : ""}</div>
+     <div id="rc-hear"><audio controls preload="metadata"></audio><p class="muted small">${fmtTime(i.got.duration)} · ${fmtSize(i.file.size)}</p>${i.note ? `<p class="small">${i.note}</p>` : ""}</div>
      ${detailsHtml}
      <label class="field"><span>A name for you <span class="muted">(only you see it)</span></span><input id="rc-name" maxlength="80" autocomplete="off" value="${esc(i.name)}" /></label>
      ${choiceHtml}
@@ -472,6 +536,7 @@ function itemSheet(b, i) {
   );
   const el = sheet.el;
   $("audio", el).onplay = closePlayer;
+  evened(i.file.slice(0, i.file.size, i.got.type), i.got).then((b) => el.isConnected && ($("audio", el).src = url = URL.createObjectURL(b)), (e) => console.warn("volume", e));
   const ready = () => ($("#rc-save", el).disabled = !details.done());
   const details = mountDetails(el, i.song, ready);
   const choice = { on: i.on, bday: i.bday };
@@ -615,7 +680,7 @@ export function editSheet(r, by) {
   const sheet = openSheet(
     `<h3 class="sheet-title">Change this song</h3>
      ${songRow(recordingSong(r))}
-     <p class="muted small">${fmtTime(r.duration)} · ${fmtSize(r.size)}${used.length ? ` · used in ${esc(used.join(", "))}` : turn ? "" : " · not used yet"}</p>
+     <p class="muted small">${fmtTime(r.duration)} · ${fmtSize(r.size)}${used.length ? ` · used in ${esc(used.join(", "))}` : turn ? "" : " · not used yet"}${r.level && r.level.no ? " · its volume can't be evened out" : ""}</p>
      <p class="muted small" data-turn>${esc(by.turn)}</p>
      ${detailsHtml}
      <label class="field"><span>A name for you <span class="muted">(only you see it)</span></span><input id="rc-name" maxlength="80" autocomplete="off" value="${esc(r.name)}" /></label>

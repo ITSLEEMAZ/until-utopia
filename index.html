@@ -2,6 +2,7 @@
 <html lang="en" data-theme="paper">
   <head>
     <meta charset="UTF-8" />
+    <meta name="version" content="28" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="theme-color" content="#f6efe4" />
     <meta name="robots" content="noindex, nofollow" />
@@ -24,16 +25,76 @@
           t = h >= 6 && h < 18 ? "paper" : "ink";
         }
         document.documentElement.dataset.theme = t;
+        try { document.documentElement.dataset.text = JSON.parse(localStorage.getItem("b2b:text")) || "normal"; } catch (e) {}
         document.querySelector('meta[name="theme-color"]').content = t === "ink" ? "#16131f" : "#f6efe4";
+        /* The fonts come when they come: added from here, the first screen doesn't wait for them. */
+        var l = document.createElement("link");
+        l.rel = "stylesheet";
+        l.href = "https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,400;0,9..144,600;1,9..144,400&family=DM+Sans:wght@400;500;700&family=Gaegu:wght@400;700&display=swap";
+        document.head.appendChild(l);
       })();
     </script>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link
-      href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,400;0,9..144,600;1,9..144,400&family=DM+Sans:wght@400;500;700&family=Gaegu:wght@400;700&display=swap"
-      rel="stylesheet"
-    />
-    <link rel="stylesheet" href="assets/css/app.css?v=27" />
+    <link rel="stylesheet" href="assets/css/app.css?v=28" />
+    <!-- what main.js needs, asked for at once (preload.py) -->
+    <link rel="modulepreload" href="https://www.gstatic.com/firebasejs/13.5.1/firebase-app.js" />
+    <link rel="modulepreload" href="https://www.gstatic.com/firebasejs/13.5.1/firebase-auth.js" />
+    <link rel="modulepreload" href="https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js" />
+    <link rel="modulepreload" href="assets/js/config.js" />
+    <link rel="modulepreload" href="assets/js/copy.js" />
+    <link rel="modulepreload" href="assets/js/daily.js" />
+    <link rel="modulepreload" href="assets/js/dailysave.js" />
+    <link rel="modulepreload" href="assets/js/device.js" />
+    <link rel="modulepreload" href="assets/js/door.js" />
+    <link rel="modulepreload" href="assets/js/drafts.js" />
+    <link rel="modulepreload" href="assets/js/fb.js" />
+    <link rel="modulepreload" href="assets/js/find.js" />
+    <link rel="modulepreload" href="assets/js/firebase-config.js" />
+    <link rel="modulepreload" href="assets/js/firstnight.js" />
+    <link rel="modulepreload" href="assets/js/herlines.js" />
+    <link rel="modulepreload" href="assets/js/lines.js" />
+    <link rel="modulepreload" href="assets/js/names.js" />
+    <link rel="modulepreload" href="assets/js/news.js" />
+    <link rel="modulepreload" href="assets/js/opened.js" />
+    <link rel="modulepreload" href="assets/js/pages.js" />
+    <link rel="modulepreload" href="assets/js/picks.js" />
+    <link rel="modulepreload" href="assets/js/picture.js" />
+    <link rel="modulepreload" href="assets/js/player.js" />
+    <link rel="modulepreload" href="assets/js/playlist.js" />
+    <link rel="modulepreload" href="assets/js/push.js" />
+    <link rel="modulepreload" href="assets/js/recordings.js" />
+    <link rel="modulepreload" href="assets/js/seals.js" />
+    <link rel="modulepreload" href="assets/js/shapes.js" />
+    <link rel="modulepreload" href="assets/js/sidea.js" />
+    <link rel="modulepreload" href="assets/js/sky.js" />
+    <link rel="modulepreload" href="assets/js/songs.js" />
+    <link rel="modulepreload" href="assets/js/state.js" />
+    <link rel="modulepreload" href="assets/js/suggestions.js" />
+    <link rel="modulepreload" href="assets/js/teaser.js" />
+    <link rel="modulepreload" href="assets/js/theme.js" />
+    <link rel="modulepreload" href="assets/js/time.js" />
+    <link rel="modulepreload" href="assets/js/ui.js" />
+    <link rel="modulepreload" href="assets/js/underline.js" />
+    <link rel="modulepreload" href="assets/js/views/admin.js" />
+    <link rel="modulepreload" href="assets/js/views/ahead.js" />
+    <link rel="modulepreload" href="assets/js/views/dailysongs.js" />
+    <link rel="modulepreload" href="assets/js/views/doornote.js" />
+    <link rel="modulepreload" href="assets/js/views/home.js" />
+    <link rel="modulepreload" href="assets/js/views/how.js" />
+    <link rel="modulepreload" href="assets/js/views/launch.js" />
+    <link rel="modulepreload" href="assets/js/views/letters.js" />
+    <link rel="modulepreload" href="assets/js/views/linelist.js" />
+    <link rel="modulepreload" href="assets/js/views/meanwhile.js" />
+    <link rel="modulepreload" href="assets/js/views/oursongs.js" />
+    <link rel="modulepreload" href="assets/js/views/ready.js" />
+    <link rel="modulepreload" href="assets/js/views/recordings.js" />
+    <link rel="modulepreload" href="assets/js/views/records.js" />
+    <link rel="modulepreload" href="assets/js/views/sections.js" />
+    <link rel="modulepreload" href="assets/js/views/shapes.js" />
+    <link rel="modulepreload" href="assets/js/views/someday.js" />
+    <link rel="modulepreload" href="assets/js/whys.js" />
+    <!-- /what main.js needs -->
   </head>
   <body>
     <div class="grain" aria-hidden="true"></div>
@@ -62,6 +123,15 @@
 
     <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
-    <script type="module" src="assets/js/main.js?v=27"></script>
+    <script>
+      /* A file didn't arrive: say so, with a way to try again. */
+      setTimeout(function () {
+        var p = document.querySelector(".boot");
+        if (!p) return;
+        p.innerHTML = '<div class="center-stack"><p>This is taking a while. Check your connection, then try again.</p><button class="btn btn-primary" type="button">Try again</button></div>';
+        p.querySelector("button").onclick = function () { location.reload(); };
+      }, 12000);
+    </script>
+    <script type="module" src="assets/js/main.js?v=28"></script>
   </body>
 </html>

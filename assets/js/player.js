@@ -3,7 +3,9 @@
    Recordings: one <audio> element. Starting one kind stops the other.
    play(song), or play([songs], i): from there on, one after the other, and it stops after the last. */
 import { $, $$, esc } from "./ui.js";
+import { onChange } from "./state.js";
 import { recAudio, recClip, fmtTime } from "./recordings.js";
+import { paintPlayerWhy } from "./whys.js";
 
 let apiPromise = null;
 let controller = null;
@@ -355,6 +357,7 @@ export async function play(songs, i = 0, byItself = false) {
   $("#player").hidden = false;
   document.body.classList.add("has-player");
   $("#player-label").innerHTML = `<bdi>${esc(song.title)}</bdi>${song.artist ? ` — <bdi>${esc(song.artist)}</bdi>` : ""}`;
+  paintPlayerWhy(song);
   paintQueue();
   mark(song);
   if (song.rec) await playRec(song, my);
@@ -373,6 +376,7 @@ export function close() {
   stopAudio();
   $("#player").hidden = true;
   document.body.classList.remove("has-player");
+  paintPlayerWhy(null);
   mark(null);
   current = null;
   queue = [];
@@ -385,6 +389,10 @@ export const remark = () => mark(current);
 export const nowPlaying = () => current;
 
 export function initPlayer() {
+  $("#player-embed").insertAdjacentHTML("beforebegin", `<button class="player-why" id="player-why" aria-expanded="false" hidden></button>`);
+  $("#player-why").addEventListener("click", (e) => e.currentTarget.setAttribute("aria-expanded", e.currentTarget.getAttribute("aria-expanded") !== "true"));
+  // A line arrives with the song it belongs to, or is changed while it plays.
+  onChange((w) => (w === "whys" || w === "profiles") && current && paintPlayerWhy(current));
   $("#player-embed").insertAdjacentHTML(
     "afterend",
     `<div class="player-rec" id="player-rec" hidden>

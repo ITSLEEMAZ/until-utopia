@@ -12,6 +12,7 @@ export const S = {
   p: null, // people(uid)
   settings: null,
   settingsLoaded: false,
+  settingsKnown: false, // really read, or the server says there are none: only then may a form save over them
   guard: false, // Nena: don't open on an unconfirmed launch date
   letters: [],
   lettersLoaded: false,
@@ -54,13 +55,28 @@ export { toDate };
    then she is waiting for DEFAULT_LAUNCH; from that night on the saved copy is
    enough, so it still opens without a connection. */
 export const savedLaunch = () => toDate(S.settings && S.settings.launchAt) || midnightOf(DEFAULT_LAUNCH);
+/* The server's clock against this phone's. The letters stay locked until the server says it's time, so a
+   phone that runs fast mustn't open the mailbox before that. */
+let skew = 0;
+let clockAt = null; // when they were compared: this phone's clock against how long the page has been open
+const running = () => Date.now() - performance.now();
+export const serverNow = () => Date.now() + skew;
+/** `ms`: the server's clock minus this one's, as an answer from the server came back. */
+export function takeClock(ms) {
+  // An answer takes a moment, so it always says a little less than the truth: the highest is the best.
+  if (!clockSure() || ms > skew || skew - ms > 3000) skew = ms;
+  clockAt = running();
+}
+/** Compared since the page was opened, and the phone's clock wasn't changed after that. */
+export const clockSure = () => clockAt !== null && Math.abs(running() - clockAt) < 20000;
+
 let sure = null; // the launch date the server last confirmed (ms)
 let sureAt = 0; // when it did
 export const launchSure = () => sure === savedLaunch().getTime();
 export function launchAt() {
   const saved = savedLaunch();
   const real = midnightOf(DEFAULT_LAUNCH);
-  const now = Date.now();
+  const now = serverNow();
   return S.guard && saved <= now && now < real && !launchSure() ? real : saved;
 }
 
@@ -71,18 +87,20 @@ function takeSettings(snap) {
   const wasSure = launchSure();
   S.settings = data;
   S.settingsLoaded = true;
+  const news = !S.settingsKnown && (!!data || fromServer);
+  if (news) S.settingsKnown = true;
   if (fromServer) {
     sure = savedLaunch().getTime();
     sureAt = Date.now();
   }
-  if (changed) emit("settings");
+  if (changed || news) emit("settings");
   else if (S.guard && fromServer && !wasSure) emit("launch");
 }
 
 /* The phone slept through the moment: what it knew may be old, so ask again. */
 let asking = 0;
 export function doubtLaunch() {
-  if (!S.guard || Date.now() >= midnightOf(DEFAULT_LAUNCH) || sureAt >= savedLaunch()) return;
+  if (!S.guard || serverNow() >= midnightOf(DEFAULT_LAUNCH) || sureAt >= savedLaunch()) return;
   sure = null;
   const id = ++asking;
   const ask = () => {
@@ -115,6 +133,7 @@ export const alsoStop = (off) => unsubs.push(off);
 export function watchSettings() {
   S.settings = null;
   S.settingsLoaded = false;
+  S.settingsKnown = false;
   sure = null;
   unsubs.push(
     onSnapshot(
@@ -238,14 +257,18 @@ export async function loadDaily(again = false) {
   clearTimeout(retryTimer);
   const before = JSON.stringify([S.songOfDay, S.line, S.herLine]);
   let early = false;
-  const sod = getDoc(doc(db, "songOfDay", key))
+  // For him hers opens at midnight too.
+  const sod = (S.p.isMaz ? readOpened : getDoc)(doc(db, "songOfDay", key))
     .then((s) => (S.songOfDay = s.exists() ? s.data() : null))
-    .catch(() => (S.songOfDay = null));
+    .catch((e) => {
+      if (isDenied(e)) early = early || Date.now() - midnightOf(key) < 15 * 6e4;
+      S.songOfDay = null;
+    });
   const line = readOpened(doc(db, "lines", key))
     .then((s) => (S.line = s.exists() ? s.data() : null))
     .catch((e) => {
       // Right after midnight a phone clock that runs fast asks too early: ask again.
-      if (isDenied(e)) early = Date.now() - midnightOf(key) < 15 * 6e4;
+      if (isDenied(e)) early = early || Date.now() - midnightOf(key) < 15 * 6e4;
       else console.warn(e);
       S.line = null;
     });
@@ -278,7 +301,7 @@ export async function markPresence() {
   const mine = S.presence[S.user.uid];
   if (mine && mine.day === key) return;
   try {
-    await setDoc(doc(db, "presence", S.user.uid), { day: key, at: serverTimestamp() });
+    await setDoc(doc(db, "presence", S.user.uid), { day: key });
   } catch (e) {
     console.warn("presence", e);
   }

@@ -43,5 +43,8 @@ export const PUSH = {
   key: "BBHNPSfhFslNwnUbqzPeHRGoXAZfTsrFNZ80hmOfs9wOKR9yPxPcuR32F-saGTzrD1TJBTMaTI-48d3FsskfLP0", // the public key printed by worker/keys.mjs
 };
 
+// Star shapes before the mailbox opens. false hides all of it.
+export const SHAPES = true;
+
 // Maz's recordings. false hides their buttons; ones already in letters still play.
 export const RECORDINGS = true;

@@ -1,11 +1,14 @@
 /* Records: Side B (her Feb 2027 birthday record), Side C (the mailbox), Side A, and our sky. */
 import { S, addStar, totalStars, birthdayAt, birthdayOpen, launchAt, toDate, readOpened } from "../state.js";
-import { $, $$, esc, buzz, toast, rng, reduceMotion } from "../ui.js";
+import { $, $$, esc, buzz, toast, rng, reduceMotion, sent, isDenied } from "../ui.js";
 import { until, fmtLong, fmtKey, dayKey, addDays } from "../time.js";
 import { db, doc, getDoc } from "../fb.js";
 import { loadTeaser } from "../teaser.js";
 import { starSpots, joinedDays, daySpot } from "../sky.js";
+import { hung } from "../shapes.js";
+import { hungHtml, hungList, shapeSheet } from "./shapes.js";
 import { herOpened } from "../herlines.js";
+import { mountOurSongs, paintOurSongs, loadHis } from "./oursongs.js";
 
 let root;
 let page = "";
@@ -18,6 +21,7 @@ export function mount(el, ctx) {
   if (page === "sky") return sky();
   if (page === "birthday") return birthday();
   if (page === "side-c") return sideC();
+  if (page === "our-songs") return mountOurSongs(root, back());
   list();
 }
 export function unmount() {
@@ -26,6 +30,9 @@ export function unmount() {
 export function update(what) {
   if (page === "sky" && what === "stars") return paintStars();
   if (page === "" && (what === "stars" || what === "settings" || what === "letters")) return list();
+  if (page === "side-c" && ["stars", "letters", "someday"].includes(what) && $("#facts", root)) $("#facts", root).innerHTML = facts();
+  if (page === "our-songs" && (what === "whys" || what === "settings")) paintOurSongs();
+  if (page === "our-songs" && ["settings", "daily", "letters"].includes(what)) return loadHis();
   if (page === "birthday" && what === "settings") return birthday();
 }
 
@@ -50,46 +57,59 @@ function list() {
     </a>
     <a class="record" href="#/side-c">
       <span class="disc" aria-hidden="true"><span>C</span></span>
-      <span class="record-text"><b>Side C · 2027</b><small>the mailbox · ${sideCLetters} letter${sideCLetters === 1 ? "" : "s"} so far</small></span>
+      <span class="record-text"><b>Side C · 2027</b><small>the mailbox${sideCLetters ? ` · ${sideCLetters} letter${sideCLetters === 1 ? "" : "s"} so far` : ""}</small></span>
     </a>
     <a class="record" href="archive/2025/">
       <span class="disc" aria-hidden="true"><span>A</span></span>
       <span class="record-text"><b>Side A · Feb 2026</b><small>${S.p.isNena ? "your" : "her"} last birthday record</small></span>
     </a>
+    <a class="record" href="#/our-songs">
+      <span class="disc" aria-hidden="true"><span>♪</span></span>
+      <span class="record-text"><b>Our songs</b><small>the playlist, and why</small></span>
+    </a>
     <a class="record" href="#/sky">
       <span class="disc disc-sky" aria-hidden="true"><span>✦</span></span>
-      <span class="record-text"><b>Our sky</b><small>${totalStars()} star${totalStars() === 1 ? "" : "s"}</small></span>
+      <span class="record-text"><b>Our sky</b><small>${totalStars() ? `${totalStars()} star${totalStars() === 1 ? "" : "s"}` : "one star at a time"}</small></span>
     </a>`;
 }
 
 /* ---------------- Side C so far ---------------- */
 
+function facts() {
+  const letters = S.letters.filter((l) => toDate(l.createdAt) >= launchAt());
+  const done = S.someday.filter((i) => i.doneAt).length;
+  // Nothing yet is left out, not counted.
+  const all = [[letters.length, "letter"], [totalStars(), "star"], [done, "someday", " done"]]
+    .filter(([n]) => n)
+    .map(([n, what, more = ""]) => `<div><b>${n}</b><small>${what}${n === 1 ? "" : "s"}${more}</small></div>`)
+    .join("");
+  return all && `<div class="facts">${all}</div>`;
+}
 async function sideC() {
   const start = dayKey(launchAt());
   const today = dayKey();
-  const letters = S.letters.filter((l) => toDate(l.createdAt) >= launchAt());
-  const done = S.someday.filter((i) => i.doneAt).length;
   root.innerHTML = `
     ${back()}
     <h1 class="page-title">Side C · 2027</h1>
     <p class="muted">Filling up as we go.</p>
-    <div class="facts">
-      <div><b>${letters.length}</b><small>letter${letters.length === 1 ? "" : "s"}</small></div>
-      <div><b>${totalStars()}</b><small>star${totalStars() === 1 ? "" : "s"}</small></div>
-      <div><b>${done}</b><small>someday${done === 1 ? "" : "s"} done</small></div>
-    </div>
+    <div id="facts">${facts()}</div>
     <h2 class="section-title">The lines so far</h2>
     <div id="lines" class="lines"><p class="muted small">…</p></div>`;
   const keys = [];
   for (let k = today; k >= start && keys.length < 366; k = addDays(k, -1)) keys.push(k);
   const out = [];
+  let missed = false; // couldn't be asked for now; a day without a line isn't that
+  const miss = (e) => {
+    missed = missed || !isDenied(e);
+    return null;
+  };
   const one = (col, k, by) =>
     (k === today ? readOpened : getDoc)(doc(db, col, k)) // today's may have opened just now
       .then((s) => (s.exists() ? [k, s.data().text, by] : null))
-      .catch(() => null);
+      .catch(miss);
   // Hers: she can list her own, he asks day by day (only days that have come).
   const { mazUid, nenaUid } = S.p;
-  const opened = S.p.isNena && keys.length ? new Map((await herOpened(start, today).catch(() => [])).map((l) => [l.day, l.text])) : null;
+  const opened = S.p.isNena && keys.length ? new Map((await herOpened(start, today).catch((e) => miss(e) || [])).map((l) => [l.day, l.text])) : null;
   const hers = (k) => (opened ? (opened.has(k) ? [k, opened.get(k), nenaUid] : null) : one("herLines", k, nenaUid));
   for (let i = 0; i < keys.length; i += 20) {
     const chunk = keys.slice(i, i + 20);
@@ -99,14 +119,16 @@ async function sideC() {
   }
   const box = $("#lines", root);
   if (box)
-    box.innerHTML = out.length
+    box.innerHTML = (out.length
       ? out.map(([k, t, by]) => `<p class="past-line"><small>${esc(fmtKey(k))} · from ${by === S.user.uid ? "you" : S.p.otherHtml}</small>${esc(t)}</p>`).join("")
-      : `<p class="muted small">The first one comes at midnight on ${esc(fmtKey(start))}.</p>`;
+      : missed ? "" : `<p class="muted small">The first one comes at midnight on ${esc(fmtKey(start))}.</p>`)
+      + (missed ? `<p class="muted small">${out.length ? "Some lines" : "The lines"} couldn't load right now. They're still here for later.</p>` : "");
 }
 
 /* ---------------- our sky ---------------- */
 
 let joined = null; // days already drawn, so only a new meeting is drawn in
+let shapes = []; // the star shapes from before it opened
 
 function sky() {
   joined = null;
@@ -116,14 +138,42 @@ function sky() {
       <svg class="sky" id="sky" viewBox="0 0 100 140" role="img" aria-label="Our sky"></svg>
       <p class="sky-hint">tap the sky to add a star</p>
     </div>
+    <button class="link small on-focus" id="sky-add">add a star</button>
     <div class="sky-legend">
       <span><i class="dot dot-n"></i>${S.p.isNena ? "yours" : S.p.otherHtml + "'s"}</span>
       <span><i class="dot dot-m"></i>${S.p.isMaz ? "yours" : S.p.otherHtml + "'s"}</span>
       <span id="sky-first" hidden><i class="dot dot-first"></i>first night</span>
       <span id="sky-total" class="meta"></span>
-    </div>`;
+    </div>
+    <div id="sky-shapes"></div>`;
   paintStars();
+  // The same without touching the sky, for a keyboard or VoiceOver.
+  $("#sky-add", root).onclick = async () => {
+    try {
+      await sent(addStar(1));
+      toast("A star in our sky");
+    } catch {
+      toast("The star didn't go through.");
+    }
+  };
+  const here = $("#sky", root);
+  const show = (e) => {
+    const b = e.target.closest("[data-shape]");
+    const s = b && shapes.find((x) => x.id === b.dataset.shape);
+    if (s) shapeSheet(s);
+  };
+  here.addEventListener("click", show);
+  $("#sky-shapes", root).addEventListener("click", show);
+  hung()
+    .then((all) => {
+      if (!here.isConnected) return;
+      shapes = all;
+      $("#sky-shapes", root).innerHTML = hungList(all);
+      paintStars();
+    })
+    .catch((e) => console.warn("shapes", e));
   $("#sky", root).addEventListener("pointerdown", async (e) => {
+    if (e.target.closest("[data-shape]")) return; // that opens the shape
     const svg = e.currentTarget;
     const r = svg.getBoundingClientRect();
     const x = ((e.clientX - r.left) / r.width) * 100;
@@ -139,7 +189,7 @@ function sky() {
     }
     buzz(8);
     try {
-      await addStar(1);
+      await sent(addStar(1));
     } catch {
       toast("The star didn't go through.");
     }
@@ -154,6 +204,7 @@ function paintStars() {
   // a few faint background stars, always the same
   const bg = rng("background");
   for (let i = 0; i < 60; i++) html += `<circle cx="${(bg() * 100).toFixed(2)}" cy="${(bg() * 140).toFixed(2)}" r="${(0.12 + bg() * 0.15).toFixed(2)}" class="bg-star"/>`;
+  html += hungHtml(shapes);
   // days they both sent a star: one thin line, behind the stars
   const lines = joinedDays(S.stars, S.p);
   // A full sky has smaller stars, so its lines can still be seen. Nothing moves.
@@ -181,7 +232,7 @@ function paintStars() {
   if (cap) cap.hidden = !lit;
   const t = $("#sky-total", root);
   const n = totalStars();
-  if (t) t.textContent = `${n} star${n === 1 ? "" : "s"}`;
+  if (t) t.textContent = n ? `${n} star${n === 1 ? "" : "s"}` : "";
 }
 
 /* ---------------- Side B: the birthday record ---------------- */

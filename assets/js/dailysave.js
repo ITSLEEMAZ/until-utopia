@@ -3,7 +3,7 @@
    open after its turn was taken away. Its `uses` in recordingNotes get:
      day_<date>  a date it was set for
      list        the first day it comes up by itself; once that day has come, it stays */
-import { S } from "./state.js";
+import { S, emit } from "./state.js";
 import { db, doc, runTransaction, Timestamp } from "./fb.js";
 import { dayKey, midnightOf } from "./time.js";
 import { withoutRec, recDays, recsIn, picksOf, settled, isRec, recId, recKey } from "./daily.js";
@@ -66,6 +66,7 @@ export function saveDaily(change, { drop = "", first = null, last = null, mark =
     // Shown at once; the live copy says the same a moment later.
     if (S.settings) S.settings = { ...S.settings, dailySongs: next };
     if (mark) markedNow(mark.keys, mark.on);
+    emit("songs");
     return next;
   });
 }

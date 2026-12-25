@@ -1,15 +1,18 @@
 /* The wait and the opening: countdown screen, the midnight moment, and the
    "keep it on your Home Screen" help. Nothing personal in here (public repo). */
-import { S, onChange, launchAt, addStar, picksFor, setSongs } from "../state.js";
-import { $, $$, esc, buzz, openSheet, reduceMotion, toast } from "../ui.js";
+import { S, onChange, launchAt, serverNow, addStar, picksFor, setSongs } from "../state.js";
+import { $, $$, esc, buzz, openSheet, reduceMotion, toast, sent, LATER } from "../ui.js";
 import { until, dayKey, midnightOf } from "../time.js";
 import { queueCard, pickSongs } from "../songs.js";
 import { todaysQueue } from "../daily.js";
 import { remark } from "../player.js";
 import { metToday } from "../sky.js";
-import { lineSheet } from "../herlines.js";
+import { lineSheet, linesWaiting } from "../herlines.js";
 import { doorHour, openDoor } from "../door.js";
 import { sealHtml } from "../seals.js";
+import { paintDoorNote } from "./doornote.js";
+import { mountSky, shapeNote, shapesSheet } from "./shapes.js";
+import { skyTime, nights, mine as myShapes } from "../shapes.js";
 import { canInstall, insideOtherApp } from "../device.js";
 import { canAsk, notificationsSheet, pushReady } from "../push.js";
 
@@ -47,6 +50,8 @@ export function mountCountdown(el, { onOpen, settings, back, backLabel = "back t
     <div class="center-stack launch">
       ${back ? `<button class="link small" id="cd-back">← ${esc(backLabel)}</button>` : ""}
       <p class="eyebrow">Until Utopia<span class="door" id="cd-door" role="img" hidden></span></p>
+      <div class="door-note hand" id="cd-note" hidden></div>
+      <div id="cd-sky" hidden></div>
       <button class="deck-btn" id="deck" aria-label="Spin the record">${turntable()}</button>
       <h1 class="title" id="cd-title">Side C opens in</h1>
       <div class="countdown" id="cd" role="timer" aria-live="off">
@@ -73,7 +78,8 @@ export function mountCountdown(el, { onOpen, settings, back, backLabel = "back t
         <p class="meta" id="wait-title">while you wait</p>
         <button class="wait-row" id="w-song"><span aria-hidden="true">♪</span><span id="w-song-text">pick the songs it opens with</span></button>
         <button class="wait-row" id="w-star"><span class="gold" aria-hidden="true">✦</span><span>send ${S.p.htmlOf(S.p.mazUid)} a star<small class="met" id="w-met" aria-live="polite"></small></span></button>
-        <button class="wait-row" id="w-line"><span aria-hidden="true">✎&#xFE0E;</span><span>leave ${S.p.htmlOf(S.p.mazUid)} a line for the first night</span></button>
+        <button class="wait-row" id="w-line"><span aria-hidden="true">✎&#xFE0E;</span><span id="w-line-text"></span></button>
+        ${skyTime() && nights().length ? `<button class="wait-row" id="w-sky"><span class="gold" aria-hidden="true">✧</span><span id="w-sky-text"></span></button>` : ""}
       </section>`}
       <div class="launch-links">
         <a class="link" href="archive/2025/">play Side A</a>
@@ -113,11 +119,23 @@ export function mountCountdown(el, { onOpen, settings, back, backLabel = "back t
           b.classList.remove("nudge");
           void b.offsetWidth;
           b.classList.add("nudge");
-          toast("sealed until midnight");
+          toast("still sealed");
         }),
     );
   };
   paintMail();
+  // Tonight's star shape, if there is one, has its own note: that one shows instead, once it's joined.
+  let tonight = back ? null : undefined; // undefined: not known yet, or it still waits to be joined
+  const paintNote = () => (tonight === undefined ? ($("#cd-note", el).hidden = true) : paintDoorNote($("#cd-note", el), shapeNote(tonight)));
+  let again = () => {};
+  if (!back)
+    again = mountSky($("#cd-sky", el), {
+      changed: (s) => {
+        tonight = s;
+        paintNote();
+      },
+    });
+  paintNote();
   let shown = "";
   const paintToday = () => {
     const queue = todaysQueue();
@@ -131,6 +149,8 @@ export function mountCountdown(el, { onOpen, settings, back, backLabel = "back t
   const wait = back && door ? () => {} : mountWait(el, !!back);
   const off = onChange((w) => {
     if (w === "letters") paintMail();
+    if (w === "profiles") again();
+    if (w === "settings" || w === "profiles") paintNote();
     if (w === "settings" || w === "daily" || w === "song") paintToday();
     wait(w);
   });
@@ -172,7 +192,7 @@ export function mountCountdown(el, { onOpen, settings, back, backLabel = "back t
     closeDoor = null;
   };
   const tick = () => {
-    const u = until(launchAt());
+    const u = until(launchAt(), serverNow());
     if (u.ms <= 0) {
       stop();
       return onOpen();
@@ -230,7 +250,29 @@ function mountWait(el, previewing) {
       console.warn("opening song", e);
     }
   };
+  // Once she has left one, the row says so.
+  const paintLine = (n) => {
+    const box = $("#w-line-text", el);
+    if (box) box.innerHTML = n ? `${n > 1 ? "your lines are" : "your line is"} waiting for ${S.p.htmlOf(S.p.mazUid)}` : `leave ${S.p.htmlOf(S.p.mazUid)} a line for the first night`;
+  };
+  const loadLine = async () => {
+    if (previewing) return;
+    try {
+      paintLine((await linesWaiting()).length);
+    } catch (e) {
+      console.warn("her lines", e);
+    }
+  };
+  const paintShapes = (list) => {
+    const box = $("#w-sky-text", el);
+    const n = list.filter((s) => s.day > dayKey()).length;
+    if (box) box.innerHTML = n ? `your stars are waiting for ${S.p.htmlOf(S.p.mazUid)}` : `leave ${S.p.htmlOf(S.p.mazUid)} something in the sky`;
+  };
+  paintShapes([]);
+  if (!previewing && $("#w-sky", el)) myShapes().then(paintShapes, (e) => console.warn("shapes", e));
   paintMet();
+  paintLine(0);
+  loadLine();
   loadSong();
 
   if (previewing) {
@@ -267,13 +309,13 @@ function mountWait(el, previewing) {
       void starBtn.offsetWidth;
       if (!reduceMotion()) starBtn.classList.add("pop");
       try {
-        await addStar(1);
-        toast(`A star for ${S.p.other}`);
+        toast((await sent(addStar(1))) ? `A star for ${S.p.other}` : LATER);
       } catch {
         toast("The star didn't go through. Try again.");
       }
     };
-    $("#w-line", el).onclick = lineSheet;
+    $("#w-line", el).onclick = () => lineSheet(loadLine);
+    if ($("#w-sky", el)) $("#w-sky", el).onclick = () => shapesSheet(paintShapes);
   }
   return (w) => {
     if (w === "stars") paintMet();
@@ -288,13 +330,15 @@ export function mountOpening(el, { onDone }) {
     <div class="center-stack opening">
       <p class="eyebrow">Side C · ${esc(dayKey(launchAt()).slice(0, 4))}</p>
       <h1 class="title">${newYear ? `Happy new year, ${S.p.htmlOf(S.p.nenaUid)}` : `It's open, ${S.p.htmlOf(S.p.nenaUid)}`}</h1>
-      <p class="muted">A mailbox, for the two of you.</p>
+      <p class="muted">A mailbox, for the two of us.</p>
       <div class="envelope envelope-lg">
         <svg class="flap" viewBox="0 0 300 200" preserveAspectRatio="none" aria-hidden="true"><path d="M0 0 L150 124 L300 0" /></svg>
         <button class="seal-button" id="op-seal" aria-label="Break the seal and open the mailbox">${sealHtml("now", 84, "seal-big")}</button>
       </div>
       <p class="hand">break the seal</p>
     </div>`;
+  // The whole envelope and the words open it too.
+  for (const x of [$(".envelope", el), $(".hand", el)]) x.onclick = (e) => !e.target.closest("button") && $("#op-seal", el).click();
   $("#op-seal", el).onclick = (e) => {
     const b = e.currentTarget;
     b.disabled = true;

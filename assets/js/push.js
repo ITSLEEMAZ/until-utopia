@@ -90,6 +90,15 @@ export const pagesSeen = (month) => {
 const toldKey = () => "bell-told:" + uid();
 const markTold = (id) => store.set(toldKey(), [...new Set([...store.get(toldKey(), []), id])].slice(-300));
 
+/** For Maz: is the bell online, and does this device ring? Only a working bell takes the dates, and telling
+    it the same ones again changes nothing. `dates`: as the server has them now, never this phone's saved copy,
+    which could put old ones back. Throws when it doesn't answer. */
+export async function bellState(dates) {
+  if (!pushReady()) return { set: false, here: false };
+  await call("dates", dates);
+  return { set: true, here: connected() };
+}
+
 /** Sealed letters from before the bell existed, and Maz's dates. */
 function catchUp() {
   if (!pushReady() || !S.user || !navigator.onLine) return;
@@ -160,16 +169,19 @@ export async function checkPush() {
   if (connected()) connect().catch((e) => console.warn("push", e));
 }
 
-/** This phone stops ringing for whoever is signing out. */
+/** This phone stops ringing for whoever is signing out: always, also without a connection. */
 export async function disconnect() {
-  if (!pushReady() || !connected()) return;
+  if (!supported()) return;
+  const known = pushReady() && connected();
   store.set("push-on", "");
+  const moment = (ms) => new Promise((r) => setTimeout(r, ms));
   try {
-    const reg = await navigator.serviceWorker.ready;
-    const sub = await reg.pushManager.getSubscription();
+    const reg = await Promise.race([navigator.serviceWorker.ready, moment(2500)]);
+    const sub = reg && (await reg.pushManager.getSubscription());
     if (!sub) return;
-    await Promise.race([call("unsubscribe", { endpoint: sub.endpoint }), new Promise((r) => setTimeout(r, 2500))]);
-    await sub.unsubscribe();
+    // Both at once: the phone lets go even when the bell can't be told.
+    const told = known ? call("unsubscribe", { endpoint: sub.endpoint }) : null;
+    await Promise.race([Promise.allSettled([sub.unsubscribe(), told]), moment(2500)]);
   } catch (e) {
     console.warn("push", e);
   }

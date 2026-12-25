@@ -12,21 +12,32 @@ import {
   reauthenticateWithCredential,
   EmailAuthProvider,
   doc,
+  collection,
   getDoc,
   setDoc,
   serverTimestamp,
+  waitForPendingWrites,
+  ready,
+  forgetSaved,
 } from "./fb.js";
 import { toEmail, NAMES } from "./config.js";
-import { S, emit, onChange, watchAll, alsoStop, watchSettings, saveProfile, stopAll, launchAt, savedLaunch, launchSure, doubtLaunch, markPresence, checkDay, loadDaily } from "./state.js";
-import { $, $$, esc, toast, openSheet, closeAllSheets, store } from "./ui.js";
-import { initTheme, setThemePref, themePref } from "./theme.js";
+import { S, emit, onChange, watchAll, alsoStop, watchSettings, saveProfile, stopAll, launchAt, savedLaunch, launchSure, doubtLaunch, markPresence, checkDay, loadDaily, serverNow, clockSure } from "./state.js";
+import { $, $$, esc, toast, openSheet, closeAllSheets, store, ask, forgetPrivate } from "./ui.js";
+import { initTheme, setThemePref, themePref, SIZES, textPref, setTextPref } from "./theme.js";
 import { initPlayer, play, remark, close as closePlayer } from "./player.js";
 import { forgetRecordings, stopUploads } from "./recordings.js";
 import { showQueue, forgetDrafts } from "./songs.js";
+import { unsent, adoptOldDraft } from "./drafts.js";
+import { sendPage } from "./pages.js";
 import { mountCountdown, mountOpening, mountInstall, installSheet } from "./views/launch.js";
+import { watchWhys } from "./whys.js";
 import { suggestSheet, watchSuggestions, newSuggestion } from "./suggestions.js";
+import { copySheet } from "./copy.js";
+import { closeNight } from "./views/shapes.js";
+import { forgetOpened } from "./opened.js";
 import { mountHow, howSheet } from "./views/how.js";
-import { canInstall } from "./device.js";
+import { canInstall, isIOS, standalone } from "./device.js";
+import { askClock } from "./door.js";
 import { pushReady, checkPush, notificationsSheet, disconnect } from "./push.js";
 import { startVisit, endVisit } from "./news.js";
 import { cleanName, plainName, avatarOf, MAX_NAME } from "./names.js";
@@ -83,9 +94,10 @@ function signInScreen(msg = "") {
       <div class="envelope-art" aria-hidden="true"><span class="seal" style="--seal:#c0516e;--size:46px"><span>♥</span></span></div>
       <p class="eyebrow">Until Utopia · Side C</p>
       <h1 class="title">The mailbox</h1>
+      <p class="muted">Your username and password are the ones ${esc(NAMES.maz)} sent you.</p>
       <label class="field">
         <span>Username</span>
-        <input name="username" id="username" autocomplete="username" autocapitalize="none" spellcheck="false" required />
+        <input name="username" id="username" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" required />
       </label>
       <label class="field">
         <span>Password</span>
@@ -123,7 +135,7 @@ function passwordScreen(user) {
       <p class="muted">The one you were given was only to get in. Pick one only you know.</p>
       <input type="text" name="username" autocomplete="username" value="${esc((user.email || "").split("@")[0])}" hidden />
       <label class="field">
-        <span>New password</span>
+        <span>New password <span class="muted">(8 characters or more)</span></span>
         <input id="np1" type="password" autocomplete="new-password" minlength="8" required />
       </label>
       <label class="field">
@@ -137,6 +149,7 @@ function passwordScreen(user) {
     "screen-signin",
   );
   $("#np-out").onclick = () => signOut(auth);
+  $("#newpass").addEventListener("input", () => ($("#np-msg").textContent = ""));
   $("#newpass").addEventListener("submit", async (e) => {
     e.preventDefault();
     const a = $("#np1").value;
@@ -177,40 +190,75 @@ let stopCountdown = () => {};
 let stage = ""; // where Nena is: "" (loading), countdown, opening, card, app
 /* The launch is still ahead, so an earlier opening was only a test: keep the real one for the night. */
 function keepForTheNight() {
-  if (Date.now() >= savedLaunch()) return;
+  if (serverNow() >= savedLaunch()) return;
   store.set("opened-c", false);
   store.set("how-seen", false);
 }
 
 function countdownScreen() {
   stopCountdown();
+  holding++;
   stage = "countdown";
   keepForTheNight();
+  if (S.guard && !clockSure()) askClock(); // so it counts down to the real moment, whatever this phone's clock says
   full("", "screen-launch");
   stopCountdown = mountCountdown(screen, {
     settings: settingsSheet,
     onOpen: (why) => {
       // Long past the moment means the phone was asleep: the date may have moved since.
-      if (why !== "day" && Date.now() - launchAt() > 5000) doubtLaunch();
-      if (why === "day" || Date.now() < launchAt()) countdownScreen();
+      if (why !== "day" && serverNow() - launchAt() > 5000) doubtLaunch();
+      if (why === "day" || serverNow() < launchAt()) countdownScreen();
       else letIn();
     },
   });
 }
 
 /* It's open for her: the seal, the card, or straight Home if she has done those. */
-function letIn() {
-  const first = !store.get("how-seen", false) && Date.now() - launchAt() < 14 * 864e5;
-  if (!first) startApp();
+async function letIn() {
+  closeNight();
+  if (S.guard && !store.get("opened-c", false) && !clockSure() && !(await really())) return;
+  const first = !store.get("how-seen", false) && serverNow() - launchAt() < 14 * 864e5;
+  if (!first) {
+    store.set("opened-c", true); // no need to ask again next time
+    startApp();
+  }
   else if (store.get("opened-c", false)) howScreen();
   else openingScreen();
+}
+
+/* This phone says it's time. The letters open by the server's clock, so ask it before saying so:
+   true when it is. Otherwise it's back to the countdown, which now knows the right time. */
+let holding = 0;
+async function really() {
+  const mine = ++holding;
+  stopCountdown();
+  stage = "hold";
+  const show = (note = "") => {
+    if (mine !== holding || $("#hold")) return void ($("#hold") && note && ($("#hold").textContent = note));
+    full(`<div class="center-stack launch"><p class="eyebrow">Until Utopia</p><h1 class="title">any second now</h1><p class="muted" id="hold" role="status">${esc(note)}</p></div>`, "screen-launch");
+  };
+  const soon = setTimeout(show, 900);
+  while (!(await askClock())) {
+    if (mine !== holding) return false;
+    show("It opens as soon as there's a connection.");
+    await new Promise((r) => {
+      const t = setTimeout(r, 5000);
+      addEventListener("online", () => (clearTimeout(t), r()), { once: true });
+    });
+    if (mine !== holding) return false;
+  }
+  clearTimeout(soon);
+  if (mine !== holding) return false;
+  if (serverNow() >= launchAt()) return true;
+  countdownScreen();
+  return false;
 }
 
 /* The launch date changed, or the server confirmed it. */
 function checkLaunch() {
   if (!S.guard || !stage) return;
   keepForTheNight();
-  const ahead = Date.now() < launchAt();
+  const ahead = serverNow() < launchAt();
   if (!ahead && stage === "countdown") letIn();
   else if (ahead && stage !== "countdown") {
     // It isn't time after all: back to waiting.
@@ -294,12 +342,13 @@ addEventListener("b2b:preview", (e) => {
 /* ---------------- the app ---------------- */
 
 const routes = { home, letters, someday, records, admin };
+const RECORDS = ["sky", "birthday", "side-c", "our-songs"]; // pages of Records with an address of their own
 let current = null;
 let appStarted = false;
 
 function parseRoute() {
   const [, name = "home", ...rest] = (location.hash || "#/home").split("/");
-  return { name: routes[name] || ["sky", "birthday", "side-c"].includes(name) ? name : "home", rest };
+  return { name: routes[name] || RECORDS.includes(name) ? name : "home", rest };
 }
 
 function route() {
@@ -311,7 +360,7 @@ function route() {
   const r = parseRoute();
   let view = routes[r.name];
   let arg = r.rest;
-  if (r.name === "sky" || r.name === "birthday" || r.name === "side-c") {
+  if (RECORDS.includes(r.name)) {
     view = records;
     arg = [r.name];
   }
@@ -324,10 +373,12 @@ function route() {
   screen.className = "screen";
   screen.scrollTop = 0;
   window.scrollTo(0, 0);
-  const tabName = ["sky", "birthday", "side-c"].includes(r.name) ? "records" : r.name === "admin" ? "home" : r.name;
+  const tabName = RECORDS.includes(r.name) ? "records" : r.name === "admin" ? "home" : r.name;
   $$("#tabs a").forEach((a) => a.classList.toggle("active", a.dataset.tab === tabName));
   $$("#tabs a").forEach((a) => (a.dataset.tab === tabName ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current")));
   view.mount(screen, { arg, settings: settingsSheet, door: waitAtTheDoor });
+  const name = r.name !== "home" && $("h1", screen);
+  document.title = name ? `${name.textContent} · Until Utopia` : "Until Utopia";
   remark();
 }
 
@@ -340,6 +391,7 @@ onChange((what) => {
 });
 
 function startApp() {
+  sendPage(); // a Meanwhile page that waited for a connection
   if (appStarted) return;
   appStarted = true;
   stage = "app";
@@ -352,9 +404,20 @@ function startApp() {
   route();
 }
 
-addEventListener("hashchange", () => {
+let moving = 0;
+addEventListener("hashchange", async () => {
+  const id = ++moving;
   closeAllSheets();
+  const inTabs = !!document.activeElement.closest(".subtabs");
+  // Something typed that isn't saved (the admin sheet): asked before it goes.
+  if (appStarted && current && current.mayLeave && routes[parseRoute().name] !== current) {
+    const yes = await current.mayLeave();
+    if (id !== moving) return;
+    if (!yes) return void history.pushState(null, "", "#/admin");
+  }
   route();
+  // What was tapped may be gone now: go on from the page, not from the very top.
+  if (appStarted && document.activeElement === document.body) (inTabs && $(".subtabs .on", screen) || screen).focus({ preventScroll: true });
 });
 
 let hiddenAt = Date.now();
@@ -437,8 +500,17 @@ export function settingsSheet() {
            .join("")}
        </div>
      </div>
+     <div class="field">
+       <span>Text size</span>
+       <div class="chips" role="radiogroup" aria-label="Text size">
+         ${Object.entries(SIZES)
+           .map(([k, name]) => `<button class="chip${textPref() === k ? " on" : ""}" role="radio" aria-checked="${textPref() === k}" data-text-pick="${k}">${name}</button>`)
+           .join("")}
+       </div>
+     </div>
      ${pushReady() ? `<button class="btn btn-quiet btn-block" id="open-bell">Notifications</button>` : ""}
      ${appStarted ? `<button class="btn btn-quiet btn-block" id="open-how">How this place works</button>` : ""}
+     ${appStarted ? `<button class="btn btn-quiet btn-block" id="open-copy">Keep a copy</button>` : ""}
      ${appStarted && S.p.isNena ? `<button class="btn btn-quiet btn-block" id="open-suggest">Suggest something for this place</button>` : ""}
      <details class="fold">
        <summary>Change password</summary>
@@ -454,16 +526,24 @@ export function settingsSheet() {
     { label: "Settings" },
   );
   mountMe(s.el);
-  $$("[data-theme-pick]", s.el).forEach(
-    (b) =>
-      (b.onclick = () => {
-        setThemePref(b.dataset.themePick);
-        $$("[data-theme-pick]", s.el).forEach((x) => {
-          x.classList.toggle("on", x === b);
-          x.setAttribute("aria-checked", x === b);
-        });
-      }),
-  );
+  const choice = (name, set) => {
+    const all = $$(`[data-${name}]`, s.el);
+    all.forEach(
+      (b) =>
+        (b.onclick = () => {
+          set(b.getAttribute("data-" + name));
+          all.forEach((x) => {
+            x.classList.toggle("on", x === b);
+            x.setAttribute("aria-checked", x === b);
+          });
+        }),
+    );
+  };
+  choice("theme-pick", setThemePref);
+  choice("text-pick", (v) => {
+    setTextPref(v);
+    $(`[data-text-pick="${v}"]`, s.el).scrollIntoView({ block: "nearest" }); // the sheet grew
+  });
   if ($("#open-bell", s.el))
     $("#open-bell", s.el).onclick = () => {
       s.close();
@@ -475,19 +555,38 @@ export function settingsSheet() {
       s.close();
       howSheet();
     };
+  if ($("#open-copy", s.el))
+    $("#open-copy", s.el).onclick = () => {
+      s.close();
+      copySheet();
+    };
   if ($("#open-suggest", s.el))
     $("#open-suggest", s.el).onclick = () => {
       s.close();
       suggestSheet();
     };
   $("#sign-out", s.el).onclick = async () => {
+    const uid = S.user.uid;
+    const answer = await mayLeave();
+    if (!answer) return;
     s.close();
     await stopUploads();
     await disconnect();
     closePlayer();
     forgetRecordings();
+    forgetOpened();
     forgetDrafts();
-    await signOut(auth);
+    leaving = true;
+    try {
+      await signOut(auth);
+    } catch (e) {
+      leaving = false;
+      throw e;
+    }
+    // Nothing of theirs stays on the phone. Then a fresh page.
+    forgetPrivate(answer === "keep" ? "" : uid);
+    await forgetSaved();
+    location.replace(location.pathname + location.search);
   };
   $("#cp", s.el).addEventListener("submit", async (e) => {
     e.preventDefault();
@@ -506,18 +605,49 @@ export function settingsSheet() {
   });
 }
 
+/* Signing out takes what's saved on this phone with it, so ask when something would be lost.
+   False: stay. "keep": what isn't sent waits here, only for whoever wrote it. */
+let leaving = false;
+async function mayLeave() {
+  const { letters, more } = unsent();
+  const done = await Promise.race([waitForPendingWrites(db).then(() => true, () => true), new Promise((r) => setTimeout(() => r(false), navigator.onLine ? 2500 : 300))]);
+  if (!letters && !more && done) return true;
+  const lost = !done && "Something you did without a connection hasn't been saved yet. It would be lost.";
+  if (!letters && !more) return ask("Sign out now?", { yes: "Sign out", no: "Stay", detail: lost });
+  return new Promise((resolve) => {
+    const what = letters > 1 ? "The letters you haven't sent are" : letters ? "The letter you haven't sent is" : "Some words you haven't sent are";
+    const s = openSheet(
+      `<h3 class="sheet-title">Sign out now?</h3>
+       <p class="muted">${what} only on this phone. Keep ${letters === 1 ? "it" : "them"} here for when you sign in again?</p>
+       ${lost ? `<p class="muted">${esc(lost)}</p>` : ""}
+       <button class="btn btn-primary btn-block" data-go="keep">Keep and sign out</button>
+       <button class="btn btn-quiet btn-block" data-go="delete">Delete and sign out</button>
+       <button class="btn btn-quiet btn-block" data-close>Stay</button>`,
+      { className: "sheet-small", label: "Sign out now?", onClose: () => resolve(false) },
+    );
+    $$("[data-go]", s.el).forEach(
+      (b) =>
+        (b.onclick = () => {
+          resolve(b.dataset.go);
+          s.close();
+        }),
+    );
+  });
+}
+
 /* ---------------- auth flow ---------------- */
 
 async function enter(user) {
   S.user = user;
   S.p = people(user.uid);
   S.guard = S.p.isNena && !preview;
+  adoptOldDraft(() => doc(collection(db, "letters")).id);
   watchSettings();
   // Enough to decide on the launch lock? For Nena, a saved date that has passed needs
   // the server's word, unless she has been in since the real night.
   const known = () =>
     S.settingsLoaded &&
-    (!S.guard || launchSure() || Date.now() < savedLaunch() || (Date.now() >= launchAt() && store.get("opened-c", false) && store.get("how-seen", false)));
+    (!S.guard || launchSure() || serverNow() < savedLaunch() || (serverNow() >= launchAt() && store.get("opened-c", false) && store.get("how-seen", false)));
   await new Promise((resolve) => {
     let timer;
     const off = onChange(() => {
@@ -530,24 +660,33 @@ async function enter(user) {
   });
   if (S.user !== user) return;
   watchAll();
+  alsoStop(watchWhys());
   if (S.p.isMaz) alsoStop(watchSuggestions());
   checkPush();
+  // So the phone doesn't clear it by itself when space is short. (Elsewhere a browser might ask about it.)
+  if ((standalone() || isIOS()) && navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
   if (!S.guard) startApp();
-  else if (Date.now() < launchAt()) countdownScreen();
+  else if (serverNow() < launchAt()) countdownScreen();
   else letIn();
 }
 
-function start() {
+async function start() {
+  await ready;
   onAuthStateChanged(auth, async (user) => {
     stopAll();
     appStarted = false;
     stage = "";
+    holding++;
+    closeNight();
     current = null;
     stopCountdown();
     closeAllSheets();
     if (!user) {
+      const had = !!S.user && localStorage.getItem("b2b:wipe") === "1";
       S.user = null;
       S.p = null;
+      if (leaving) return full(`<div class="boot"><p class="muted">signing out…</p></div>`); // a fresh page is on its way
+      if (had) return location.reload(); // signed out in another tab: what's saved can only be cleared once this page lets go of it
       return signInScreen();
     }
     const p = people(user.uid);

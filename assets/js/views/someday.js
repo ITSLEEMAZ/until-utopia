@@ -1,6 +1,7 @@
 /* Someday: the life they're waiting for. Both add lines; lines get ticked. */
 import { S, toDate } from "../state.js";
-import { $, $$, esc, openSheet, ask, toast, buzz } from "../ui.js";
+import { $, $$, esc, openSheet, ask, toast, buzz, keepFocus, sent, LATER } from "../ui.js";
+import { keepWords } from "../drafts.js";
 import { fmtLong } from "../time.js";
 import { db, doc, collection, setDoc, updateDoc, deleteDoc, serverTimestamp } from "../fb.js";
 
@@ -16,7 +17,8 @@ export function update(what) {
 
 const by = (uid) => (uid === S.user.uid ? "you" : S.p.htmlOf(uid));
 
-function render() {
+const render = () => keepFocus(root, draw);
+function draw() {
   const items = S.someday;
   root.innerHTML = `
     <header class="top"><h1 class="page-title">Someday</h1></header>
@@ -52,6 +54,7 @@ function addLine() {
      </form>`,
     { className: "sheet-small", label: "Add to someday" },
   );
+  const kept = keepWords($("#sd-text", s.el), "someday");
   const ref = doc(collection(db, "someday")); // one per sheet, so a second tap can't add it twice
   const add = $("[type=submit]", s.el);
   $("#sd-form", s.el).addEventListener("submit", async (e) => {
@@ -62,6 +65,7 @@ function addLine() {
     add.disabled = true;
     try {
       await setDoc(ref, { text, by: S.user.uid, createdAt: serverTimestamp(), doneAt: null, doneBy: null });
+      kept.clear();
       s.close();
     } catch {
       toast("That didn't save. Try again.");
@@ -91,9 +95,9 @@ function lineSheet(id) {
     done.onclick = async () => {
       buzz(15);
       try {
-        await updateDoc(ref, { doneAt: serverTimestamp(), doneBy: S.user.uid });
+        const now = await sent(updateDoc(ref, { doneAt: serverTimestamp(), doneBy: S.user.uid }));
         s.close();
-        toast("Done ✓");
+        toast(now ? "Done ✓" : LATER);
       } catch {
         toast("That didn't save.");
       }
@@ -102,8 +106,9 @@ function lineSheet(id) {
   if (undo)
     undo.onclick = async () => {
       try {
-        await updateDoc(ref, { doneAt: null, doneBy: null });
+        const now = await sent(updateDoc(ref, { doneAt: null, doneBy: null }));
         s.close();
+        if (!now) toast(LATER);
       } catch {
         toast("That didn't save.");
       }
@@ -113,8 +118,9 @@ function lineSheet(id) {
     del.onclick = async () => {
       if (!(await ask("Remove this line?", { yes: "Remove" }))) return;
       try {
-        await deleteDoc(ref);
+        const now = await sent(deleteDoc(ref));
         s.close();
+        if (!now) toast(LATER);
       } catch {
         toast("Couldn't remove it.");
       }

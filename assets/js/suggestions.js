@@ -3,6 +3,7 @@
    away stays on his device, so it can't reach her. */
 import { S, emit } from "./state.js";
 import { $, $$, esc, openSheet, ask, toast, store } from "./ui.js";
+import { keepWords } from "./drafts.js";
 import { db, doc, collection, onSnapshot, query, orderBy, updateDoc, runTransaction, serverTimestamp } from "./fb.js";
 
 const MAX = 300;
@@ -26,6 +27,7 @@ export function suggestSheet() {
   );
   const box = $("#sg-text", s.el);
   const msg = $("#sg-msg", s.el);
+  const kept = keepWords(box, "suggestion");
 
   // Transactions need a connection: it either saves now or says so.
   const attempt = async (fn, done) => {
@@ -67,7 +69,10 @@ export function suggestSheet() {
     const text = box.value.trim();
     if (!text) return box.focus();
     const ok = await attempt(async (tx) => tx.set(doc(collection(db, "suggestions")), { text, by: S.user.uid, createdAt: serverTimestamp(), addedAt: null }), "Suggested");
-    if (ok) box.value = "";
+    if (ok) {
+      kept.clear();
+      box.value = "";
+    }
   });
 
   const off = onSnapshot(

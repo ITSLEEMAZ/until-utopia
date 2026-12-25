@@ -3,6 +3,7 @@
    "no line" and "not yet" in the same way, so he never learns that one is waiting. */
 import { S, onChange, ts, launchAt } from "./state.js";
 import { $, $$, esc, openSheet, ask, toast, isDenied } from "./ui.js";
+import { keepWords } from "./drafts.js";
 import { dayKey, addDays, midnightOf, fmtKey } from "./time.js";
 import { db, doc, collection, getDocs, getDocsFromServer, query, where, orderBy, documentId, runTransaction } from "./fb.js";
 
@@ -17,6 +18,9 @@ async function mine(...conditions) {
 
 /** Her opened lines, for the history in Records (Nena only). */
 export const herOpened = (from, to) => mine(where(documentId(), ">=", from), where(documentId(), "<=", to));
+
+/** The ones that haven't opened for him yet. */
+export const linesWaiting = () => mine(where(documentId(), ">", dayKey()));
 
 // Tomorrow, or the launch day while the countdown is still running.
 const firstDay = () => {
@@ -59,7 +63,8 @@ const change = (day, fn) =>
     if ((await tx.get(ref(day))).exists()) fn(tx, ref(day));
   });
 
-export function lineSheet() {
+/** `changed` runs when the sheet closes. */
+export function lineSheet(changed) {
   const who = S.p.other;
   let waiting = [];
   let editing = null;
@@ -75,16 +80,17 @@ export function lineSheet() {
        <button class="link small" id="hl-cancel" type="button" hidden>keep it as it was</button>
      </form>
      <div id="hl-list"></div>`,
-    { label: `A line for ${who}`, onClose: () => off() },
+    { label: `A line for ${who}`, onClose: () => (off(), typeof changed === "function" && changed()) },
   );
   const box = $("#hl-text", s.el);
   const msg = $("#hl-msg", s.el);
   const save = $("#hl-save", s.el);
+  const kept = keepWords(box, "line", () => !editing); // a new one; changing an old one isn't kept
 
   const paint = () => {
     if (editing && !waiting.some((w) => w.day === editing)) {
       editing = null;
-      box.value = "";
+      box.value = kept.text();
     }
     $("#hl-when", s.el).textContent = `Opens for ${S.p.other} ${opens(editing || nextFree(waiting))}.`;
     save.textContent = editing ? "Save the change" : `Leave it for ${S.p.other}`;
@@ -119,7 +125,7 @@ export function lineSheet() {
 
   const load = async () => {
     try {
-      waiting = await mine(where(documentId(), ">", dayKey()));
+      waiting = await linesWaiting();
       paint();
     } catch (e) {
       console.warn("her lines", e);
@@ -162,14 +168,15 @@ export function lineSheet() {
           (d) => (waiting = [...waiting, { day: d, text }].sort((a, b) => (a.day < b.day ? -1 : 1))),
         );
     if (ok) {
-      box.value = "";
+      if (!day) kept.clear();
       editing = null;
+      box.value = kept.text();
       paint();
     }
   });
   $("#hl-cancel", s.el).onclick = () => {
     editing = null;
-    box.value = "";
+    box.value = kept.text();
     paint();
   };
 

@@ -10,6 +10,7 @@ import { listSongOn, setSongsOn, onIds, removedIds, nextTurn, isRec, recId, adde
 import { herPicks, pickKey } from "../picks.js";
 import { saveDaily } from "../dailysave.js";
 import { deleteRecording, isMarked } from "../recordings.js";
+import { mountWhy } from "../whys.js";
 import { mountUploads, recordings, recordingsById, recsNote, editSheet, lossOf, loadList } from "./recordings.js";
 
 const AHEAD = 14;
@@ -52,6 +53,9 @@ async function save(change, done, how) {
     paintDailySongs();
   }
 }
+
+/** Switches he flipped and hasn't saved? */
+export const songsUnsaved = () => Object.keys(switches).length > 0;
 
 export function mountDailySongs(el) {
   box = el;
@@ -114,14 +118,21 @@ export function mountDailySongs(el) {
 }
 
 /** Choosing, changing or taking away the songs of a day. */
-const pickFor = (day) =>
+export const pickFor = (day) =>
   pickSongs({
     title: `The songs for ${fmtKey(day)}`,
     recordings: "whole",
     picked: setSongsOn(day),
     draft: day,
-    save: async (songs) => (await mayBeEarly(day, songs)) && save((old) => withDate(old, day, songs), songs.length ? `Set for ${fmtKey(day)}` : `${fmtKey(day)} gets its song by itself`),
+    save: async (songs) => (await mayBeNow(day, songs)) && (await mayBeEarly(day, songs)) && save((old) => withDate(old, day, songs), songs.length ? `Set for ${fmtKey(day)}` : `${fmtKey(day)} gets its song by itself`),
   });
+
+const NOW = "The songs for today change for both of you right away.";
+/** Today's change at once, before it opens too. */
+async function mayBeNow(day, songs) {
+  const keys = (list) => list.map(pickKey).join();
+  return day !== dayKey() || keys(songs) === keys(setSongsOn(day)) || ask("Change today?", { yes: "Change it", detail: NOW });
+}
 
 /** One marked for her birthday, about to be set for a day before it: he's asked once. */
 async function mayBeEarly(day, songs) {
@@ -255,10 +266,14 @@ const turnText = (key) => {
 /** The choices in a song's own sheet. */
 const choiceFor = (key) => ({
   turn: turnText(key),
-  html: `<p class="field-name">Added by</p>${adderChoice(adderOf(key))}
+  html: `<div class="why-block" data-why></div>
+    <p class="field-name">Added by</p>${adderChoice(adderOf(key))}
     ${toggleRow("bday", "For her birthday", "It stays out of the daily songs. Only you see this.", isMarked(key))}`,
   mount: (el) => {
-    $$("[data-who]", el).forEach((b) => (b.onclick = () => setAdder(el, [key], b.dataset.who)));
+    const why = () => mountWhy($("[data-why]", el), key, paintDailySongs);
+    why();
+    // Who added it says who may write why. A line being written stays as it is.
+    $$("[data-who]", el).forEach((b) => (b.onclick = () => setAdder(el, [key], b.dataset.who).then((ok) => ok && !$(".why-form", el) && why())));
     const b = $("[data-k=bday]", el);
     b.onclick = async () => {
       const on = !isMarked(key);
@@ -463,7 +478,7 @@ function paintDates() {
     (b) =>
       (b.onclick = async () => {
         const day = b.dataset.undate;
-        if (await ask(`Remove the ${setSongsOn(day).length > 1 ? `${setSongsOn(day).length} songs` : "song"} for ${fmtKey(day)}?`, { yes: "Remove" })) save((old) => withDate(old, day, null), "Removed");
+        if (await ask(`Remove the ${setSongsOn(day).length > 1 ? `${setSongsOn(day).length} songs` : "song"} for ${fmtKey(day)}?`, { yes: "Remove", detail: day === dayKey() ? NOW : "" })) save((old) => withDate(old, day, null), "Removed");
       }),
   );
 }

@@ -9,6 +9,7 @@ import { dayKey } from "./time.js";
 import { MAX_PICKS, pickKey } from "./picks.js";
 import { removedIds, recKey, adderOf } from "./daily.js";
 import { isMarked } from "./recordings.js";
+import { whysOf } from "./whys.js";
 
 /* Who added each song, as a list. */
 const adders = (key) => (adderOf(key) === "B" ? ["M", "N"] : [adderOf(key)]);
@@ -36,11 +37,12 @@ export const underTitle = (s) => `<small>${esc(s.artist)}${s.note ? `${s.artist 
 
 const uidOf = (k) => (k === "N" ? S.p.nenaUid : S.p.mazUid);
 /** Who added it: picture and name, both of them when both did. */
-export const adderHtml = (s, word = "added by") =>
-  `<small class="by"><span class="sr-only">${word}</span>${s.by.map((k) => `<span class="by-one">${S.p.face(uidOf(k))}${S.p.htmlOf(uidOf(k))}</span>`).join(`<span class="sr-only">and</span>`)}</small>`;
+export const adderHtml = (s, word = "added by", more = "") =>
+  `<small class="by"><span class="sr-only">${word}</span>${s.by.map((k) => `<span class="by-one">${S.p.face(uidOf(k))}${S.p.htmlOf(uidOf(k))}</span>`).join(`<span class="sr-only">and</span>`)}${more}</small>`;
 
-/** Everything a list row says about a song. */
-export const rowText = (s) => `${coverHtml(s)}<span class="pick-text"><b>${esc(s.title)}</b>${underTitle(s)}${adderHtml(s)}${s.bday ? `<small class="os-bday">for her birthday</small>` : ""}</span>`;
+const whyMark = `<span class="why-mark"><span aria-hidden="true">❝</span><span class="sr-only">with a line about why</span></span>`;
+/** Everything a list row says about a song. `mark`: a small sign that somebody wrote why it's here. */
+export const rowText = (s, { mark = true } = {}) => `${coverHtml(s)}<span class="pick-text"><b>${esc(s.title)}</b>${underTitle(s)}${adderHtml(s, "added by", mark && whysOf(s.key).length ? whyMark : "")}${s.bday ? `<small class="os-bday">for her birthday</small>` : ""}</span>`;
 
 /** Him, her or both, to choose from. `now`: "M", "N", "B" or "" (not the same for all). */
 export const adderChoice = (now) => `
@@ -103,7 +105,8 @@ export async function resolveLink(id) {
 export function songRow(song, { label = "", cls = "", mark = "", at = "" } = {}) {
   if (!song) return "";
   return `
-    <button class="song-row ${cls}" data-play-song='${at === "" ? esc(JSON.stringify(song)) : ""}'${at === "" ? "" : ` data-at="${at}"`} data-song-id="${esc(songKey(song))}" aria-label="Play ${esc(song.title)}">
+    <button class="song-row ${cls}" data-play-song='${at === "" ? esc(JSON.stringify(song)) : ""}'${at === "" ? "" : ` data-at="${at}"`} data-song-id="${esc(songKey(song))}">
+      <span class="sr-only">Play</span>
       ${song.cover ? `<img src="${esc(song.cover)}" alt="" width="48" height="48" loading="lazy" />` : `<span class="cover-blank" aria-hidden="true">♪</span>`}
       <span class="song-meta">
         ${label ? `<span class="meta">${esc(label)}</span>` : ""}

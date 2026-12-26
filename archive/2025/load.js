@@ -8,6 +8,13 @@ const say = (words, { again = false, link = "Back to the mailbox" } = {}) => {
   if (again) document.querySelector("#say button").onclick = open;
 };
 
+// The one thing added to the page: a way back that stays in reach. It sits under the letter when that's open.
+const BACK = `<style>
+  body { padding-top: 56px; }
+  #uu-back { position: fixed; top: calc(10px + env(safe-area-inset-top)); left: calc(12px + env(safe-area-inset-left)); z-index: 1000; display: inline-flex; align-items: center; min-height: 44px; padding: 0 16px; border: 2px solid #ffb6c1; border-radius: 22px; background: #fff; color: #7a5c61; font: 700 18px/1 "Gaegu", cursive; text-decoration: none; }
+  #uu-back:focus-visible { outline: 3px solid #7a5c61; outline-offset: 2px; }
+</style><a id="uu-back" href="../../#/records">← Back</a>`;
+
 let busy = false;
 let playing = false;
 async function open() {
@@ -24,7 +31,7 @@ async function open() {
     playing = true;
     // A whole page with its own scripts: it takes the place of this one.
     document.open();
-    document.write(html);
+    document.write(html.replace(/<body[^>]*>/i, (tag) => tag + BACK));
     document.close();
   } catch (e) {
     console.warn("side a", e);

@@ -459,6 +459,22 @@ button.link {
   padding: 4px 0;
 }
 
+/* Behind the phone's clock: the page slides under this, not under the clock. */
+body::before {
+  content: "";
+  position: fixed;
+  z-index: 18;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: env(safe-area-inset-top);
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='.045'/%3E%3C/svg%3E") var(--bg); /* the grain too, so no edge shows */
+  pointer-events: none;
+}
+[data-theme="ink"] body::before {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='.03'/%3E%3C/svg%3E");
+}
+
 /* ---------------- tab bar ---------------- */
 .tabs {
   position: fixed;
@@ -513,8 +529,10 @@ button.link {
   border-top: 1px solid var(--line);
   padding: 6px 10px 8px;
 }
+/* No tab bar under it: it reaches the very bottom of the screen. */
 body:not(.in-app) .player {
-  bottom: env(safe-area-inset-bottom);
+  bottom: 0;
+  padding-bottom: calc(8px + env(safe-area-inset-bottom));
 }
 .player-head {
   display: flex;

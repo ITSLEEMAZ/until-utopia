@@ -1481,6 +1481,21 @@ main {
   border-radius: 12px;
 }
 
+/* Behind the phone's clock: what slides under it is blurred away. */
+body::before {
+  content: "";
+  position: fixed;
+  z-index: 50;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: env(safe-area-inset-top, 0px);
+  background: rgba(20, 9, 24, 0.72);
+  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: blur(14px);
+  pointer-events: none;
+}
+
 /* =========================================================
    TOAST
    ========================================================= */

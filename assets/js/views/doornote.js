@@ -21,7 +21,7 @@ export const cleanNote = (v) =>
 const saved = () => cleanNote(S.settings && S.settings.doorNote);
 
 /** On the countdown. Draws again by itself when the note or his name changes. `instead`: the note of
-    tonight's star shape, which takes its place. */
+    tonight's drawing, which takes its place. */
 export function paintDoorNote(el, instead = "") {
   if (!el) return;
   const text = saved();

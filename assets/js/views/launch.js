@@ -1,9 +1,11 @@
 /* The wait and the opening: countdown screen, the midnight moment, and the
    "keep it on your Home Screen" help. Nothing personal in here (public repo). */
-import { S, onChange, launchAt, serverNow, addStar, picksFor, setSongs } from "../state.js";
-import { $, $$, esc, buzz, openSheet, reduceMotion, toast, sent, LATER } from "../ui.js";
+import { S, onChange, launchAt, serverNow, picksFor, setSongs } from "../state.js";
+import { $, $$, esc, buzz, openSheet, reduceMotion, toast } from "../ui.js";
 import { until, dayKey, midnightOf } from "../time.js";
 import { queueCard, pickSongs } from "../songs.js";
+import { starSheet } from "../starsky.js";
+import { recSong } from "../recordings.js";
 import { todaysQueue } from "../daily.js";
 import { remark } from "../player.js";
 import { metToday } from "../sky.js";
@@ -124,8 +126,8 @@ export function mountCountdown(el, { onOpen, settings, back, backLabel = "back t
     );
   };
   paintMail();
-  // Tonight's star shape, if there is one, has its own note: that one shows instead, once it's joined.
-  let tonight = back ? null : undefined; // undefined: not known yet, or it still waits to be joined
+  // Tonight's drawing, if there is one, has its own note: that one shows instead, once it's watched.
+  let tonight = back ? null : undefined; // undefined: not known yet, or it still waits to be watched
   const paintNote = () => (tonight === undefined ? ($("#cd-note", el).hidden = true) : paintDoorNote($("#cd-note", el), shapeNote(tonight)));
   let again = () => {};
   if (!back)
@@ -232,7 +234,12 @@ function mountWait(el, previewing) {
   const paintMet = () => ($("#w-met", el).textContent = !previewing && metToday() ? "your stars met today" : "");
 
   let key = "";
-  const paintSong = ([song, ...more]) => {
+  let opening = [];
+  const paintSong = (songs = opening) => {
+    opening = songs;
+    // One of his is kept as its id: the name is looked up, and comes with "song".
+    let [song, ...more] = songs;
+    if (song && song.rec && !song.title) song = recSong(song.rec) || { title: "a song you picked" };
     const box = $("#w-song-text", el);
     if (!box) return; // the countdown is gone
     box.innerHTML = song ? `it opens with <b><bdi>${esc(song.title)}</bdi></b>${more.length ? ` and ${more.length} more` : ""} <u>change</u>` : "pick the songs it opens with";
@@ -266,7 +273,7 @@ function mountWait(el, previewing) {
   const paintShapes = (list) => {
     const box = $("#w-sky-text", el);
     const n = list.filter((s) => s.day > dayKey()).length;
-    if (box) box.innerHTML = n ? `your stars are waiting for ${S.p.htmlOf(S.p.mazUid)}` : `leave ${S.p.htmlOf(S.p.mazUid)} something in the sky`;
+    if (box) box.innerHTML = n ? `your drawing is waiting for ${S.p.htmlOf(S.p.mazUid)}` : `draw ${S.p.htmlOf(S.p.mazUid)} something in the sky`;
   };
   paintShapes([]);
   if (!previewing && $("#w-sky", el)) myShapes().then(paintShapes, (e) => console.warn("shapes", e));
@@ -303,23 +310,14 @@ function mountWait(el, previewing) {
         },
       });
     };
-    starBtn.onclick = async () => {
-      buzz(12);
-      starBtn.classList.remove("pop");
-      void starBtn.offsetWidth;
-      if (!reduceMotion()) starBtn.classList.add("pop");
-      try {
-        toast((await sent(addStar(1))) ? `A star for ${S.p.other}` : LATER);
-      } catch {
-        toast("The star didn't go through. Try again.");
-      }
-    };
+    starBtn.onclick = () => starSheet({ sky: false });
     $("#w-line", el).onclick = () => lineSheet(loadLine);
     if ($("#w-sky", el)) $("#w-sky", el).onclick = () => shapesSheet(paintShapes);
   }
   return (w) => {
     if (w === "stars") paintMet();
     if (w === "settings") loadSong();
+    if (w === "song") paintSong();
   };
 }
 

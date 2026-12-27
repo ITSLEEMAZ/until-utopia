@@ -1,5 +1,6 @@
-/* Which of his own songs have opened for her: on a day that has come (set, or the list's turn), or in a
-   letter she opened. Nothing else is ever asked for, and what is refused or gone is passed over. */
+/* Which of his own songs are open for her: the ones to pick from (shelf.js), on a day that has come (set,
+   or the list's turn), or in a letter she opened. Nothing else is ever asked for, and what is refused or
+   gone is passed over. */
 import { S, launchAt, readOpened } from "./state.js";
 import { store, isDenied } from "./ui.js";
 import { db, doc, getDoc } from "./fb.js";
@@ -53,7 +54,8 @@ export async function openedSongs() {
   askedOn = dayKey();
   const all = asked;
   const now = new Set(idsOn(dayKey()));
-  const ids = [...new Set([...idsByDay(), ...(await idsByLetter())])];
+  const shelf = (S.settings && S.settings.songShelf) || [];
+  const ids = [...new Set([...shelf, ...idsByDay(), ...(await idsByLetter())])];
   await Promise.all(
     ids
       .filter((id) => !all.has(id))

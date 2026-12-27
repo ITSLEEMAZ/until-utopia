@@ -141,7 +141,7 @@ function songsOn(day) {
     const r = recordingsById().get(s.rec);
     return r ? { ...r.song, rec: s.rec, note: r.name } : { title: "a song of yours", artist: "" };
   };
-  return { set: set.length > 0, list: (set.length ? set : [listSongOn(day)]).map(name) };
+  return { set: set.length > 0, list: (set.length ? set : [listSongOn(day)].filter(Boolean)).map(name) };
 }
 
 /* ---------------- the list ---------------- */
@@ -160,12 +160,13 @@ function rowHtml(day) {
   }
   if (S.settingsKnown) {
     const { set, list } = songsOn(day);
-    add(`♪ <bdi>${esc(list[0].title)}</bdi>${list.length > 1 ? ` and ${list.length - 1} more` : ""} <em>${set ? "set by you" : "from the list"}</em>`);
+    if (!list.length) add("no song yet", "ah-none");
+    else add(`♪ <bdi>${esc(list[0].title)}</bdi>${list.length > 1 ? ` and ${list.length - 1} more` : ""} <em>${set ? "set by you" : "from the list"}</em>`);
   } else add("♪ the songs couldn't be checked", "ah-none");
   for (const { l, mine } of lettersOn(day)) add(mine ? `✉&#xFE0E; <bdi>${esc(title(l))}</bdi> opens for ${S.p.otherHtml}` : `✉&#xFE0E; a letter from ${S.p.otherHtml} opens`);
   if (hasSky(day)) {
-    if (!shapes) add(failed ? "your star shape couldn't be checked" : "…", "ah-none");
-    else if (shapes.has(day)) add(`✧ your star shape${shapes.get(day) ? `: <bdi>${esc(shapes.get(day))}</bdi>` : ", without words"}`);
+    if (!shapes) add(failed ? "your drawing couldn't be checked" : "…", "ah-none");
+    else if (shapes.has(day)) add(`✧ your drawing${shapes.get(day) ? `: <bdi>${esc(shapes.get(day))}</bdi>` : ", without words"}`);
   }
   if (hintOf(day)) {
     if (!hints) add(failed ? "the hint couldn't be checked" : "…", "ah-none");
@@ -188,7 +189,7 @@ function paint() {
   const note = $("#ah-note", box);
   note.hidden = !failed;
   if (failed) {
-    const what = [!lines && "lines", !hints && "hints", !letters && "letters", !shapes && "star shapes"].filter(Boolean);
+    const what = [!lines && "lines", !hints && "hints", !letters && "letters", !shapes && "drawings"].filter(Boolean);
     note.innerHTML = `The ${what.length > 1 ? `${what.slice(0, -1).join(", ")} and ${what.at(-1)}` : what[0]} couldn't be checked just now. <button class="link">Try again</button>`;
     $("button", note).onclick = loadAhead;
   }
@@ -207,7 +208,7 @@ export function openDay(day) {
      ${hint ? textHtml("hint", "The weekly hint", "track 3 is made of every song we added") : ""}
      <h4 class="mini-title">Songs</h4><div data-songs></div>
      <button class="btn btn-quiet" data-pick></button>
-     ${hasSky(day) ? `<h4 class="mini-title">Star shape</h4><p class="muted small" data-shape></p><button class="btn btn-quiet" data-sky>Star shapes</button>` : ""}
+     ${hasSky(day) ? `<h4 class="mini-title">In the sky</h4><p class="muted small" data-shape></p><button class="btn btn-quiet" data-sky>Drawings</button>` : ""}
      <h4 class="mini-title">Letters</h4><div data-letters></div>
      ${day > dayKey() ? `<button class="btn btn-quiet" data-write>Write a letter for this day</button>` : ""}`,
     {
@@ -232,7 +233,7 @@ export function openDay(day) {
       pick.disabled = !S.settingsKnown;
       if (S.settingsKnown) {
         const { set, list } = songsOn(day);
-        $("[data-songs]", el).innerHTML = list.map((x) => `<p class="ah-song"><b>${esc(x.title)}</b><small>${esc([x.artist, x.note].filter(Boolean).join(" · "))}</small></p>`).join("") + (set ? "" : `<p class="muted small">It comes up by itself from the list.</p>`);
+        $("[data-songs]", el).innerHTML = list.map((x) => `<p class="ah-song"><b>${esc(x.title)}</b><small>${esc([x.artist, x.note].filter(Boolean).join(" · "))}</small></p>`).join("") + (set ? "" : `<p class="muted small">${list.length ? "It comes up by itself from the list." : "No song yet."}</p>`);
         pick.textContent = set ? "Change the songs" : "Choose the songs";
       } else {
         $("[data-songs]", el).innerHTML = `<p class="muted small">The songs couldn't be checked just now.</p>`;

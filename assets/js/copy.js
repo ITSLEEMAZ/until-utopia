@@ -15,6 +15,7 @@ import { SIDE_C_START } from "./config.js";
 import { SEALS, stampColor } from "./seals.js";
 import { plainName, avatarOf } from "./names.js";
 import { herPicks } from "./picks.js";
+import { ideaHtml } from "./suggestions.js";
 import { setSongsOn } from "./daily.js";
 import { idsByDay } from "./opened.js";
 import { ourSongs } from "./songs.js";
@@ -23,7 +24,8 @@ import { hintDays } from "./teaser.js";
 import { starSpots, joinedDays } from "./sky.js";
 import { letterHtml, goodLines } from "./underline.js";
 import { listRecordings, songDoc, songFile, fmtSize, fmtTime } from "./recordings.js";
-import { theirs, mine as myShapes, hung, at as shapeAt, pathOf } from "./shapes.js";
+import { theirs, mine as myShapes, hung } from "./shapes.js";
+import { linesHtml } from "./ink.js";
 import { SHAPES } from "./config.js";
 import { sideAPage, sideAPictures, sideAHtml } from "./sidea.js";
 import { isIOS } from "./device.js";
@@ -135,18 +137,18 @@ export async function gather({ say = () => {}, stopped = () => false } = {}) {
   data.someday = S.someday.map((i) => ({ text: i.text, by: name(i.by), added: iso(i.createdAt), done: iso(i.doneAt), ...(i.doneAt ? { doneBy: name(i.doneBy) } : {}) }));
   data.stars = [...S.stars].filter((s) => s.count > 0).sort((a, b) => (a.id < b.id ? -1 : 1)).map((s) => ({ day: s.day, by: name(s.by), count: s.count }));
 
-  /* the shapes in it: my own, and the other's that have opened */
+  /* the drawings in it: my own, and the other's that have opened */
   if (SHAPES) {
     try {
       check();
       const open = Date.now() >= launchAt();
       const all = open ? await hung() : [...(await myShapes()), ...(await theirs())];
       reads += Math.max(1, all.length);
-      data.shapes = all.sort((a, b) => (a.id < b.id ? -1 : 1)).map((s) => ({ night: s.day, by: name(s.by), text: s.text, points: s.points.map(shapeAt), closed: s.closed, ...(s.day > today ? { waiting: true } : {}) }));
+      data.shapes = all.sort((a, b) => (a.id < b.id ? -1 : 1)).map((s) => ({ night: s.day, by: name(s.by), text: s.text, lines: s.lines, ...(s.day > today ? { waiting: true } : {}) }));
     } catch (e) {
       if (e.message === STOPPED) throw e;
       console.warn("copy shapes", e);
-      lost.push(["the shapes in the sky", ""]);
+      lost.push(["the drawings in the sky", ""]);
     }
   }
 
@@ -178,6 +180,7 @@ export async function gather({ say = () => {}, stopped = () => false } = {}) {
     : (await read("songs of the day", "", () => getDocs(query(collection(db, "songOfDay"), orderBy(documentId()))))) || [];
   const his = Object.keys((S.settings && S.settings.dailySongs && S.settings.dailySongs.dates) || {}).filter((k) => isMaz || k <= today);
   for (const k of his) for (const s of setSongsOn(k)) if (s.rec) wanted.add(s.rec);
+  for (const d of hers) for (const s of herPicks(d)) if (s.rec) wanted.add(s.rec);
   const picks = [...hers.map((d) => ({ day: d.id, uid: nenaUid, songs: herPicks(d) })), ...his.map((k) => ({ day: k, uid: mazUid, songs: setSongsOn(k) }))].filter((p) => p.songs.length);
 
   /* his songs. He has all of them. She may have the ones whose day has come: only those are asked for,
@@ -399,10 +402,10 @@ export function pageHtml(data, files = new Map(), loss = []) {
   section("sky", "Our sky", data.stars.length ? skyHtml() : "");
   section(
     "shapes",
-    "Shapes in the sky",
+    "Drawings in the sky",
     (data.shapes || [])
       .map(
-        (s) => `<article class="card"><svg class="sky shape" viewBox="0 0 100 140" aria-hidden="true"><path d="${pathOf(s.points, s.closed)}" fill="none" stroke="#ee9a8e" stroke-width=".9"/>${s.points.map((p) => `<circle cx="${p.x}" cy="${p.y}" r="1.8" fill="#ee9a8e"/>`).join("")}</svg>
+        (s) => `<article class="card"><svg class="sky shape" viewBox="0 0 100 140" aria-hidden="true">${linesHtml(s.lines)}</svg>
           <small>${when(s.night)} · drawn by ${esc(s.by)}${s.waiting ? " · still to come" : ""}</small>${s.text ? `<div class="text">${text(s.text)}</div>` : ""}</article>`,
       )
       .join(""),
@@ -413,7 +416,7 @@ export function pageHtml(data, files = new Map(), loss = []) {
   section("days", "Songs picked for a day", data.picks.map((p) => `<div class="row"><small>${when(p.day)} · ${esc(p.by)}${p.coming ? " · still to come" : ""}</small>${p.songs.map((s) => `<div>${title(s)}</div>`).join("")}</div>`).join(""));
   section("side-a", "Side A", data.sideA ? `<p><a href="${data.sideA.file}">Play Side A</a></p>` : "");
   section("side-b", "Side B", sideBHtml(data.sideB));
-  section("suggestions", "Suggestions", data.suggestions.map((x) => `<div class="row"><bdi>${esc(x.text)}</bdi><small>${date(x.when)}${x.added ? " · added ✓" : ""}</small></div>`).join(""));
+  section("suggestions", "Suggestions", data.suggestions.map((x) => `<div class="row"><bdi>${ideaHtml(x.text)}</bdi><small>${date(x.when)}${x.added ? " · added ✓" : ""}</small></div>`).join(""));
 
   return `<!DOCTYPE html>
 <html lang="en">

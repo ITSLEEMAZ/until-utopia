@@ -1,6 +1,6 @@
 /* "Our songs" in Maz's admin sheet: the playlist and his recordings in one list. Which may come up
    by themselves, opening and removing them, songs for set dates, and a look at the next two weeks. */
-import { S, birthdayAt } from "../state.js";
+import { S } from "../state.js";
 import { $, $$, esc, ask, toast, openSheet, toggleRow } from "../ui.js";
 import { toSong } from "../playlist.js";
 import { RECORDINGS } from "../config.js";
@@ -11,12 +11,13 @@ import { herPicks, pickKey } from "../picks.js";
 import { saveDaily } from "../dailysave.js";
 import { deleteRecording, isMarked } from "../recordings.js";
 import { mountWhy } from "../whys.js";
+import { syncShelf } from "../shelf.js";
 import { mountUploads, recordings, recordingsById, recsNote, editSheet, lossOf, loadList } from "./recordings.js";
 
 const AHEAD = 14;
 const FEW = 14; // days: fewer songs than that come back often enough to say so
 const KEEP = "Keep at least one song on.";
-const BACK_TO_PLAYLIST = "Nothing else is on, so the days go back to songs from the playlist.";
+const BACK_TO_PLAYLIST = "Nothing else is on, so days without a pick have no song.";
 const NO_NET = "No connection right now. Try again when you're back online.";
 let box;
 let switches = {}; // not saved yet: { key: true | false }
@@ -64,7 +65,7 @@ export function mountDailySongs(el) {
   by = "";
   el.innerHTML = `
     <div id="a-recs" ${RECORDINGS ? "" : "hidden"}></div>
-    <p class="muted small">A song that's on comes up by itself, and each plays once before any comes back. One that's off can still be picked or put in a letter. Songs you add are on from the next day, unless you say otherwise.</p>
+    <p class="muted small">A song that's on comes up by itself, and each plays once before any comes back. One that's off can still be picked or put in a letter. ${S.p.otherHtml} can pick from these too. She never sees which ones are for her birthday, or for a letter or a day. Songs you add are on from the next day, unless you say otherwise.</p>
     <label class="field"><span class="sr-only">Search our songs</span><input type="search" id="ds-q" autocomplete="off" placeholder="title or artist" /></label>
     ${songFilters()}
     <div class="song-results os-list" id="ds-list"></div>
@@ -118,13 +119,13 @@ export function mountDailySongs(el) {
 }
 
 /** Choosing, changing or taking away the songs of a day. */
-export const pickFor = (day) =>
+export const pickFor = (day, { sure = false } = {}) =>
   pickSongs({
-    title: `The songs for ${fmtKey(day)}`,
+    title: day === dayKey() ? "Today's songs" : `The songs for ${fmtKey(day)}`,
     recordings: "whole",
     picked: setSongsOn(day),
     draft: day,
-    save: async (songs) => (await mayBeNow(day, songs)) && (await mayBeEarly(day, songs)) && save((old) => withDate(old, day, songs), songs.length ? `Set for ${fmtKey(day)}` : `${fmtKey(day)} gets its song by itself`),
+    save: async (songs) => (sure || (await mayBeNow(day, songs))) && save((old) => withDate(old, day, songs), songs.length ? `Set for ${fmtKey(day)}` : `${fmtKey(day)} gets its song by itself`),
   });
 
 const NOW = "The songs for today change for both of you right away.";
@@ -132,19 +133,6 @@ const NOW = "The songs for today change for both of you right away.";
 async function mayBeNow(day, songs) {
   const keys = (list) => list.map(pickKey).join();
   return day !== dayKey() || keys(songs) === keys(setSongsOn(day)) || ask("Change today?", { yes: "Change it", detail: NOW });
-}
-
-/** One marked for her birthday, about to be set for a day before it: he's asked once. */
-async function mayBeEarly(day, songs) {
-  const birthday = birthdayAt();
-  if (birthday && day >= dayKey(birthday)) return true;
-  const had = new Set(setSongsOn(day).map(pickKey));
-  const early = songs.filter((s) => isMarked(pickKey(s)) && !had.has(pickKey(s))).map((s) => named(s).title);
-  if (!early.length) return true;
-  return ask(early.length === 1 ? `“${early[0]}” is for her birthday. Set it for ${fmtKey(day)} anyway?` : `${early.length} of these are for her birthday. Set them for ${fmtKey(day)} anyway?`, {
-    yes: "Set anyway",
-    detail: `${early.length > 1 ? `${early.join(", ")}. ` : ""}That day comes before her birthday, so she'd hear ${early.length === 1 ? "it" : "them"} early.`,
-  });
 }
 
 /* ---------------- on and off ---------------- */
@@ -254,7 +242,10 @@ async function setMark(keys, on) {
   const today = on && keys.some((k) => nextTurn(k) === dayKey());
   const done = on ? `${many ? `${keys.length} songs f` : "F"}or her birthday. ${many ? "They won't come up by themselves" : "It won't come up by itself"}${today ? " from tomorrow" : ""}.` : `Not for her birthday any more. ${many ? "They stay" : "It stays"} off.`;
   const ok = await save((old) => old, done, { mark: { keys, on } });
-  if (ok) for (const k of keys) delete switches[k];
+  if (ok) {
+    for (const k of keys) delete switches[k];
+    syncShelf(); // off what she can pick from, or back on it
+  }
   paintDailySongs();
   return ok;
 }
@@ -499,9 +490,10 @@ function paintAhead() {
     const day = addDays(today, i);
     // In the order he hears them.
     const hers = !i && S.today === day ? herPicks(S.songOfDay) : [];
-    const mine = setSongsOn(day, daily).filter((s) => s.rec || !hers.some((h) => h.id === s.id));
-    const all = [...hers.map((s) => [s, `${S.p.other}'s pick`]), ...mine.map((s) => [named(s), "set by you"])];
-    if (!all.length) all.push([named(listSongOn(day, daily)), "from the list"]);
+    const mine = setSongsOn(day, daily).filter((s) => !hers.some((h) => pickKey(h) === pickKey(s)));
+    const all = [...hers.map((s) => [named(s), `${S.p.other}'s pick`]), ...mine.map((s) => [named(s), "set by you"])];
+    const own = !all.length && listSongOn(day, daily);
+    if (!all.length) all.push(own ? [named(own), "from the list"] : [{ title: "no song yet", artist: "" }, ""]);
     const rows = all.length > 4 ? all.slice(0, 3) : all;
     rows.forEach(([s, from], k) => {
       html += `<div class="day-row${k < rows.length - 1 || all.length > rows.length ? " day-more" : ""}"><small>${k ? "" : i ? esc(fmtKey(day)) : "today"}</small>${lines(s)}<small class="from">${esc(from)}</small></div>`;

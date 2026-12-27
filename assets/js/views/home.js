@@ -1,6 +1,6 @@
 /* Home: today's song, a waiting letter, today's line, stars, birthday, the light. */
-import { S, picksFor, setSongs, addStar, totalStars, birthdayAt, birthdayOpen, launchAt, toDate } from "../state.js";
-import { $, $$, esc, buzz, toast, keepFocus, reduceMotion, store, sent, LATER } from "../ui.js";
+import { S, picksFor, setSongs, totalStars, birthdayAt, birthdayOpen, launchAt, toDate } from "../state.js";
+import { $, $$, esc, toast, keepFocus, store } from "../ui.js";
 import { moon, until, fmtWhen, dayKey, addDays } from "../time.js";
 import { queueCard, pickSongs } from "../songs.js";
 import { todaysQueue } from "../daily.js";
@@ -8,6 +8,7 @@ import { sealHtml } from "../seals.js";
 import { openLetter, letterCondition, isReady } from "./letters.js";
 import { loadTeaser } from "../teaser.js";
 import { metToday } from "../sky.js";
+import { starSheet } from "../starsky.js";
 import { lineSheet } from "../herlines.js";
 import { suggestSheet, newSuggestion } from "../suggestions.js";
 import { newsHtml } from "../news.js";
@@ -16,7 +17,11 @@ import { doorHour } from "../door.js";
 import { installSheet } from "./launch.js";
 import { canInstall } from "../device.js";
 import { canAsk, notificationsSheet } from "../push.js";
-import { mountSky } from "./shapes.js";
+import { mountSky, drawToday, drawWords } from "./shapes.js";
+import { skyTime } from "../shapes.js";
+import { setSongsOn } from "../daily.js";
+import { pickFor } from "./dailysongs.js";
+import { SHAPES } from "../config.js";
 
 let hintNote = { day: "", fresh: false };
 async function checkHint() {
@@ -69,21 +74,27 @@ export function update(what) {
   }
   if (what === "whys") return; // shown in the player, not here
   if (what === "suggestions") return paintDot();
+  if (what === "shapes") return paintDraw(), skyPaint();
   render();
 }
 
-/* Before it opens, what she left in the sky for him. One element for the whole day: Home is drawn
+/* What the other drew in the sky. One element for the whole day: Home is drawn
    again often, and this shouldn't ask again each time. */
 let skyBox = null;
+let skyPaint = () => {};
 function paintSky() {
   const place = $("#home-sky", root);
   if (!place) return;
-  const key = S.user.uid + dayKey();
+  const key = S.user.uid + dayKey() + skyTime();
   if (skyBox && skyBox.dataset.key === key) return place.append(skyBox);
   skyBox = document.createElement("div");
   skyBox.dataset.key = key;
   place.append(skyBox);
-  mountSky(skyBox);
+  skyPaint = mountSky(skyBox) || (() => {});
+}
+function paintDraw() {
+  const b = $("#draw-words", root);
+  if (b) b.innerHTML = drawWords();
 }
 
 /* In the last hour Maz can go and wait at the door too. */
@@ -114,6 +125,7 @@ function paintNews() {
   if (!box) return;
   box.innerHTML = newsHtml();
   $$("[data-letter]", box).forEach((b) => (b.onclick = () => openLetter(b.dataset.letter)));
+  $$("[data-stars]", box).forEach((b) => (b.onclick = () => starSheet({ arrive: Number(b.dataset.stars) })));
 }
 
 /* On her birthday the record moves to the top, until it's been played. */
@@ -164,13 +176,15 @@ function songCard() {
   const today = dayKey();
   const queue = todaysQueue();
   const hers = S.today === today && !!(S.songOfDay && S.songOfDay.song);
-  const from = (by) => (!by.length ? "from our playlist" : by.length > 1 ? "you both picked it" : (by[0] === "N") === S.p.isNena ? "your pick" : `${S.p.other}'s pick`);
-  const label = queue && `${queue.length > 1 ? "today's songs" : "today's song"} · ${from(queue[0].by)}`;
+  const from = (by) => (!by.length ? "from our songs" : by.length > 1 ? "you both picked it" : (by[0] === "N") === S.p.isNena ? "your pick" : `${S.p.other}'s pick`);
+  // Something from each of them.
+  const both = (q) => q.length > 1 && ["M", "N"].every((w) => q.some((x) => x.by.includes(w)));
+  const label = queue && queue.length && `${queue.length > 1 ? "today's songs" : "today's song"} · ${both(queue) ? "from both of you" : from(queue[0].by)}`;
   const pick = S.p.isNena
     ? `<button class="link small" id="pick-song">${hers ? "change today's songs" : "pick today's songs"}</button>`
-    : "";
+    : `<button class="link small" id="pick-song">${setSongsOn(today).length ? "change today's songs" : "pick today's songs"}</button>`;
   return `<section class="block">${
-    queue ? queueCard(queue, label, { mark: isFirstNight(today) ? postmark() : "" }) : `<div class="card card-quiet"><p class="muted">finding today's song…</p></div>`
+    queue && !queue.length ? `<div class="card card-quiet"><p class="muted">No song for today yet.</p></div>` : queue ? queueCard(queue, label, { mark: isFirstNight(today) ? postmark() : "" }) : `<div class="card card-quiet"><p class="muted">finding today's song…</p></div>`
   }${pick}</section>`;
 }
 
@@ -231,7 +245,7 @@ function draw() {
         : ""
     }
     <div id="door" class="door-link"></div>
-    ${preLaunch && S.p.isMaz ? `<div id="home-sky" class="home-sky"></div>` : ""}
+    ${SHAPES ? `<div id="home-sky" class="home-sky"></div>` : ""}
     ${giftCard()}
     <div id="news"></div>
     ${songCard()}
@@ -240,7 +254,7 @@ function draw() {
     <section class="two-up">
       <div class="card star-card">
         <button class="star-tap" id="star-tap" aria-label="Send a star: thinking of you">✦</button>
-        <p class="small">thinking of you</p>
+        <p class="small">send ${S.p.otherHtml} a star</p>
         <a class="meta link-quiet" href="#/sky" id="star-total">${starTotal()}</a>
         <p class="met" id="met" aria-live="polite">${metLine()}</p>
       </div>
@@ -249,6 +263,7 @@ function draw() {
         <span id="bday-count" class="bday-count">${bdayCount()}</span>
       </a>
     </section>
+    ${SHAPES && !skyTime() ? `<button class="card draw-card" id="draw"><span class="draw-mark" aria-hidden="true">✎&#xFE0E;</span><span id="draw-words">${drawWords()}</span></button>` : ""}
     <div id="light">${lightLine()}</div>
     ${
       canInstall() && !store.get("install-hidden", false)
@@ -264,7 +279,7 @@ function draw() {
     ${S.p.isNena ? `<p class="suggest-link"><button class="link small" id="suggest">suggest something for this place</button></p>` : ""}
   `;
   $("#open-settings", root).onclick = ctx.settings;
-  if ($("#suggest", root)) $("#suggest", root).onclick = suggestSheet;
+  if ($("#suggest", root)) $("#suggest", root).onclick = () => suggestSheet();
   paintDot();
   paintDoor();
   paintSky();
@@ -285,8 +300,10 @@ function draw() {
   const card = $(".letter-card[data-letter]", root);
   if (card) card.onclick = () => openLetter(card.dataset.letter);
   if ($("#leave-line", root)) $("#leave-line", root).onclick = lineSheet;
+  if ($("#draw", root)) $("#draw", root).onclick = () => drawToday(paintDraw);
   const pick = $("#pick-song", root);
-  if (pick) {
+  if (pick && S.p.isMaz) pick.onclick = () => pickFor(dayKey(), { sure: true }).then(() => root.isConnected && render());
+  else if (pick) {
     pick.onclick = async () => {
       if (pick.ariaBusy) return;
       const day = dayKey();
@@ -312,17 +329,6 @@ function draw() {
       });
     };
   }
-  $("#star-tap", root).onclick = async (e) => {
-    buzz(12);
-    const b = e.currentTarget;
-    b.classList.remove("pop");
-    void b.offsetWidth;
-    if (!reduceMotion()) b.classList.add("pop");
-    try {
-      toast((await sent(addStar(1))) ? `A star for ${S.p.other}` : LATER);
-    } catch {
-      toast("The star didn't go through. Try again.");
-    }
-  };
+  $("#star-tap", root).onclick = () => starSheet();
   paintNews();
 }

@@ -1,5 +1,5 @@
 /* Records → Our songs, for both: the playlist, and why each song is on it. Nothing removed, no birthday
-   marks. For her also his own songs, to hear and read, but only the ones that have opened for her:
+   marks. For her his own songs, to hear and read, but only the ones that are open for her:
    nothing says that there are more. */
 import { S } from "../state.js";
 import { $, $$, esc, openSheet } from "../ui.js";
@@ -32,7 +32,7 @@ export function mountOurSongs(el, back) {
   root.innerHTML = `
     ${back}
     <h1 class="page-title">Our songs</h1>
-    <p class="muted">The playlist, and why each one is on it.</p>
+    <p class="muted">All of them, and why each one is here.</p>
     <label class="field"><span class="sr-only">Search our songs</span><input type="search" id="ws-q" autocomplete="off" placeholder="title or artist" /></label>
     ${songFilters()}
     <div class="why-list" id="ws-list"></div>`;

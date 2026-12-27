@@ -43,8 +43,12 @@ export const PUSH = {
   key: "BBHNPSfhFslNwnUbqzPeHRGoXAZfTsrFNZ80hmOfs9wOKR9yPxPcuR32F-saGTzrD1TJBTMaTI-48d3FsskfLP0", // the public key printed by worker/keys.mjs
 };
 
-// Star shapes before the mailbox opens. false hides all of it.
+// Drawings in the sky. false hides all of it.
 export const SHAPES = true;
 
 // Maz's recordings. false hides their buttons; ones already in letters still play.
 export const RECORDINGS = true;
+
+// The Spotify playlist among the songs to pick from, and in the days' order. Off: only Maz's own songs.
+// (Side B tells the playlist's story and keeps it either way.)
+export const SPOTIFY = false;

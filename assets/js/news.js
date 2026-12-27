@@ -81,7 +81,7 @@ export function newsItems() {
   const out = [];
 
   const stars = theirStars() - base.stars;
-  if (stars > 0) out.push({ icon: "✦", gold: true, href: "#/sky", html: stars === 1 ? `${who} was thinking of you` : `${who} was thinking of you${stars === 2 ? ", twice" : `, ${stars} times`}` });
+  if (stars > 0) out.push({ icon: "✦", gold: true, stars, html: stars === 1 ? `${who} was thinking of you` : `${who} was thinking of you${stars === 2 ? ", twice" : `, ${stars} times`}` });
 
   for (const l of S.letters) {
     if (l.from !== S.user.uid) continue;
@@ -111,7 +111,7 @@ export function newsHtml() {
     ${items
       .map((i) => {
         const inner = `<span class="news-icon${i.gold ? " gold" : ""}" aria-hidden="true">${esc(i.icon)}</span><span>${i.html}</span>`;
-        return i.letter ? `<button class="news-row" data-letter="${esc(i.letter)}">${inner}</button>` : `<a class="news-row" href="${i.href}">${inner}</a>`;
+        return i.stars ? `<button class="news-row" data-stars="${i.stars}">${inner}</button>` : i.letter ? `<button class="news-row" data-letter="${esc(i.letter)}">${inner}</button>` : `<a class="news-row" href="${i.href}">${inner}</a>`;
       })
       .join("")}
   </section>`;

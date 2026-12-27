@@ -1,7 +1,7 @@
 /* Songs: Spotify links, song rows, and the song picker. (Which song a day gets: daily.js.) */
 import { UNIQUE, toSong } from "./playlist.js";
 import { $, $$, esc, openSheet, toast } from "./ui.js";
-import { RECORDINGS } from "./config.js";
+import { RECORDINGS, SPOTIFY } from "./config.js";
 import { S } from "./state.js";
 import { songKey } from "./player.js";
 import { okCover } from "./picture.js";
@@ -10,6 +10,8 @@ import { MAX_PICKS, pickKey } from "./picks.js";
 import { removedIds, recKey, adderOf } from "./daily.js";
 import { isMarked } from "./recordings.js";
 import { whysOf } from "./whys.js";
+import { openedSongs } from "./opened.js";
+import { suggestSong } from "./suggestions.js";
 
 /* Who added each song, as a list. */
 const adders = (key) => (adderOf(key) === "B" ? ["M", "N"] : [adderOf(key)]);
@@ -19,7 +21,7 @@ const adders = (key) => (adderOf(key) === "B" ? ["M", "N"] : [adderOf(key)]);
 export function ourSongs(recs = [], { removed = false } = {}) {
   const gone = removedIds();
   const entry = (e, words) => ({ ...e, bday: S.p.isMaz && isMarked(e.key), fits: (by, q) => (!by || e.by.includes(by)) && words.toLowerCase().includes(q.trim().toLowerCase()) });
-  const list = UNIQUE.filter((s) => gone.has(s.id) === removed)
+  const list = (SPOTIFY ? UNIQUE : []).filter((s) => gone.has(s.id) === removed)
     .reverse()
     .map((s) => entry({ ...toSong(s), key: s.id, date: s.date, by: adders(s.id) }, `${s.title} ${s.artist}`));
   const out = [];
@@ -126,6 +128,7 @@ const moreHtml = (n, open) => (open ? "show fewer" : `show all ${n} songs`);
 /** Today's songs: the first as a card, the others as a numbered list below. Any of them plays from there on. */
 export function queueCard(queue, label, { mark = "" } = {}) {
   const [a, ...rest] = queue;
+  if (!a) return ""; // nothing is on
   if (!rest.length) return songRow(a.song, { label, mark, cls: "card" });
   const fold = rest.length > FEW + 1;
   const open = !fold || shownAll === dayKey();
@@ -152,8 +155,9 @@ export function showQueue(b) {
   b.textContent = moreHtml(rows.length + 1, open);
 }
 
-/** Sheet: search the playlist or paste a Spotify link. Resolves a song or null.
-    `recordings` (Maz only) puts his among them: "parts" for letters, "whole" for a date. */
+/** Sheet: Maz's own songs to pick from, for both of them. Resolves a song or null.
+    She has the ones on the shelf (shelf.js), whole; `recordings: "parts"` lets him take a part, for letters.
+    `link`: a Spotify link instead, only to copy its title, artist and cover. */
 export const pickSong = (o = {}) => picker(o);
 
 /** Several, in an order: up to ten for a day. `picked` is what's there now. Saving is `save(songs)`:
@@ -163,8 +167,9 @@ export const pickSongs = ({ picked = [], ...o }) => picker({ ...o, many: { picke
 const drafts = new Map(); // not saved when the sheet closed
 export const forgetDrafts = () => drafts.clear();
 
-function picker({ title = "Add a song", recordings = "", many = null, draft = "", save } = {}) {
-  const mine = !!(RECORDINGS && recordings && S.p.isMaz);
+function picker({ title = "Add a song", recordings = "", link = false, many = null, draft = "", save } = {}) {
+  const mine = !!(RECORDINGS && !link);
+  const search = !link || SPOTIFY;
   return new Promise((resolve) => {
     let done = false;
     const closed = () => {
@@ -187,15 +192,18 @@ function picker({ title = "Add a song", recordings = "", many = null, draft = ""
            : ""
        }
        <div id="pk-find">
+       <div${search ? "" : " hidden"}>
        <label class="field">
-         <span>Search our ${mine ? "songs" : "playlist"}</span>
+         <span>Search our songs</span>
          <input type="search" id="song-q" autocomplete="off" placeholder="title or artist" />
        </label>
        ${songFilters()}
        <div class="song-results" id="song-results"></div>
-       <div class="or"><span>or paste a Spotify link</span></div>
+       </div>
+       ${link || !S.p.isNena ? "" : `<p class="pk-suggest"><span class="muted">Not here?</span> <button type="button" class="link" id="pk-suggest">Suggest a song to be added</button></p>`}
+       <div${link ? "" : " hidden"}>
        <label class="field">
-         <span class="sr-only">Spotify link</span>
+         <span>Spotify link</span>
          <input type="url" id="song-link" inputmode="url" autocomplete="off" placeholder="https://open.spotify.com/track/…" />
        </label>
        <label class="field" id="artist-field" hidden>
@@ -204,6 +212,7 @@ function picker({ title = "Add a song", recordings = "", many = null, draft = ""
        </label>
        <div id="link-preview"></div>
        <p class="muted small" id="link-msg" hidden></p>
+       </div>
        </div>
        ${many ? `<div class="pk-foot"><p class="muted small" id="pk-msg" aria-live="polite"></p><button class="btn btn-primary btn-block" id="pk-save"></button></div>` : ""}`,
       { onClose: () => closed(), label: title, className: many ? "sheet-many" : "" },
@@ -233,13 +242,14 @@ function picker({ title = "Add a song", recordings = "", many = null, draft = ""
     let recs = [];
     let theirs = null; // views/recordings.js, only for him
     let looking = mine;
+    let missed = false;
     const render = () => {
       const list = ourSongs(recs).filter((s) => s.fits(by, $("#song-q", el).value));
       results.innerHTML = looking
         ? `<p class="muted small none">looking…</p>`
         : list.length
           ? list.map((s) => `<button class="pick-row" data-key="${esc(s.key)}"${many ? ` aria-pressed="${place(s.key) >= 0}"` : ""}>${rowText(s)}${many ? number(s.key) : ""}</button>`).join("")
-          : `<p class="muted small none">Nothing by that name ${by || mine ? "here" : "in our playlist"}.</p>`;
+          : `<p class="muted small none">${!recs.length && !SPOTIFY ? (missed ? "The songs couldn't load right now." : "No songs here yet.") : "Nothing by that name here."}</p>`;
       results.scrollTop = 0;
     };
     const view = (list) => {
@@ -252,7 +262,7 @@ function picker({ title = "Add a song", recordings = "", many = null, draft = ""
     };
     const named = (s) => {
       const r = s.rec && recs.find((x) => x.id === s.rec);
-      return r ? { ...r.song, artist: r.song.artist || "", note: r.name, cover: okCover(r.song.cover) } : s.rec ? { title: "a song of yours", artist: "", ...s } : s;
+      return r ? { ...r.song, artist: r.song.artist || "", note: r.name, cover: okCover(r.song.cover) } : s.rec ? { title: S.p.isMaz ? "a song of yours" : "a song", artist: "", ...s } : s;
     };
     function paintPicks() {
       for (const b of $$("[data-key]", results)) {
@@ -317,12 +327,20 @@ function picker({ title = "Add a song", recordings = "", many = null, draft = ""
         if (many) paintPicks();
       };
       const slow = setTimeout(show, 4000); // the playlist doesn't wait longer than this
-      import("./views/recordings.js")
-        .then(async (m) => {
-          theirs = m;
-          recs = m.recordings() || (await m.loadList());
+      (S.p.isMaz
+        ? import("./views/recordings.js").then(async (m) => {
+            theirs = m;
+            recs = m.recordings() || (await m.loadList());
+          })
+        : openedSongs().then((l) => {
+            recs = l;
+            missed = !l.length && !navigator.onLine;
+          })
+      )
+        .catch((e) => {
+          missed = true;
+          console.warn("recordings", e);
         })
-        .catch((e) => console.warn("recordings", e))
         .then(() => {
           clearTimeout(slow);
           show();
@@ -344,9 +362,12 @@ function picker({ title = "Add a song", recordings = "", many = null, draft = ""
       if (!s) return;
       if (many) return toggle(s.rec ? { rec: s.rec, title: s.title, artist: s.artist } : toSong(s));
       if (!s.rec) return finish(toSong(s));
+      if (!theirs) return finish({ rec: s.rec, title: s.title, artist: s.artist, cover: s.cover });
       const song = await theirs.useRecording(recs.find((r) => r.id === s.rec), { parts: recordings === "parts" });
       if (song) finish(song);
     });
+
+    if ($("#pk-suggest", el)) $("#pk-suggest", el).onclick = () => suggestSong($("#song-q", el).value);
 
     let linkSong = null;
     const msg = $("#link-msg", el);

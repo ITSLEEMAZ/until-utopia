@@ -12,22 +12,66 @@ const rows = (snap) => snap.docs.map((d) => ({ id: d.id, ...d.data({ serverTimes
 
 /* ---------------- hers ---------------- */
 
-export function suggestSheet() {
+/* A song is kept as "♪ name" and its link on the next line, so nothing new is needed in the database. */
+const SONG = /^♪ (.+)\n(https:\/\/\S+)$/;
+const isSong = (x) => SONG.test(x.text);
+/** Ready for the page: a song with its link, or the words. */
+export function ideaHtml(text) {
+  const [, name, link] = SONG.exec(text) || [];
+  return link ? `<span aria-hidden="true">♪</span> <bdi>${esc(name)}</bdi> <a class="link" href="${esc(link)}" target="_blank" rel="noopener noreferrer">listen</a>` : esc(text);
+}
+/** What was pasted → a clean https address, or "". Apps share words around it. */
+function linkFrom(text) {
+  try {
+    const u = new URL((/https?:\/\/\S+/i.exec(text) || [text.trim()])[0]);
+    if (!/^https?:$/.test(u.protocol) || !u.hostname.includes(".") || u.username) return "";
+    u.protocol = "https:";
+    // Who shared it, and from where, isn't part of the song.
+    for (const k of [...u.searchParams.keys()]) if (/^(si|utm_.*|feature|igsh|fbclid|context|pi)$/i.test(k)) u.searchParams.delete(k);
+    return u.href;
+  } catch {
+    return "";
+  }
+}
+
+/** From the song pickers: one she'd like Maz to sing. */
+export const suggestSong = (name = "") => suggestSheet({ song: true, name });
+
+export function suggestSheet({ song = false, name = "" } = {}) {
+  const title = song ? "Suggest a song" : "Suggest something for this place";
   let list = [];
   let busy = false;
   const s = openSheet(
-    `<h3 class="sheet-title">Suggest something for this place</h3>
-     <form id="sg-form">
-       <label class="field"><span class="sr-only">Your suggestion</span><textarea id="sg-text" class="letter-input" rows="4" maxlength="${MAX}" placeholder="it would be nice if…"></textarea></label>
+    `<h3 class="sheet-title">${title}</h3>
+     ${song ? `<p class="muted small">${S.p.otherHtml} gets the link. Once it's sung and added, you can pick it.</p>` : ""}
+     <form id="sg-form" novalidate>
+       ${
+         song
+           ? `<label class="field"><span>A link to it</span><input type="url" id="sg-text" inputmode="url" autocomplete="off" placeholder="Spotify, YouTube, anywhere" /></label>
+       <label class="field"><span>Title and artist</span><input type="text" id="sg-name" maxlength="100" autocomplete="off" value="${esc(name.trim().slice(0, 100))}" /></label>`
+           : `<label class="field"><span class="sr-only">Your suggestion</span><textarea id="sg-text" class="letter-input" rows="4" maxlength="${MAX}" placeholder="it would be nice if…"></textarea></label>`
+       }
        <p class="form-msg" id="sg-msg" role="alert"></p>
        <button class="btn btn-primary btn-block" id="sg-save" type="submit">Suggest it</button>
      </form>
      <div id="sg-list"></div>`,
-    { label: "Suggest something for this place", onClose: () => off() },
+    { label: title, onClose: () => off() },
   );
   const box = $("#sg-text", s.el);
   const msg = $("#sg-msg", s.el);
-  const kept = keepWords(box, "suggestion");
+  const kept = song ? null : keepWords(box, "suggestion");
+  const named = $("#sg-name", s.el);
+  let auto = "";
+  if (song)
+    box.addEventListener("input", async () => {
+      // Spotify tells a song's title: one thing less to type.
+      const link = linkFrom(box.value);
+      const [, id] = /open\.spotify\.com\/(?:intl-[a-z]+\/)?track\/([A-Za-z0-9]{22})/.exec(link) || [];
+      if (!id || (named.value.trim() && named.value !== auto)) return;
+      const got = await import("./songs.js").then((m) => m.resolveLink(id)).catch(() => null);
+      if (!got || got.title === "a song" || linkFrom(box.value) !== link || (named.value.trim() && named.value !== auto)) return;
+      named.value = auto = [got.title, got.artist].filter(Boolean).join(", ").slice(0, 100);
+    });
 
   // Transactions need a connection: it either saves now or says so.
   const attempt = async (fn, done) => {
@@ -48,10 +92,11 @@ export function suggestSheet() {
   };
 
   const paint = () => {
-    $("#sg-list", s.el).innerHTML = list.length
-      ? `<h4 class="section-title">Yours so far</h4>${list
+    const shown = song ? list.filter(isSong) : list;
+    $("#sg-list", s.el).innerHTML = shown.length
+      ? `<h4 class="section-title">Yours so far</h4>${shown
           .map(
-            (x) => `<div class="past-line">${esc(x.text)}
+            (x) => `<div class="past-line">${ideaHtml(x.text)}
               <span class="line-actions">${x.addedAt ? `<span class="done-mark">added ✓</span>` : `<button class="link small" data-remove="${esc(x.id)}">remove</button>`}</span></div>`,
           )
           .join("")}`
@@ -66,12 +111,20 @@ export function suggestSheet() {
 
   $("#sg-form", s.el).addEventListener("submit", async (e) => {
     e.preventDefault();
-    const text = box.value.trim();
+    let text = box.value.trim();
     if (!text) return box.focus();
+    if (song) {
+      const link = linkFrom(text);
+      const words = named.value.replace(/\s+/g, " ").trim();
+      msg.textContent = !link ? "That doesn't look like a link. Copy it from where you hear the song." : link.length > MAX - 105 ? "That link is too long. Try the one from the share button." : !words ? "Write its title too." : "";
+      if (msg.textContent) return (link ? named : box).focus();
+      text = `♪ ${words}\n${link}`;
+    }
     const ok = await attempt(async (tx) => tx.set(doc(collection(db, "suggestions")), { text, by: S.user.uid, createdAt: serverTimestamp(), addedAt: null }), "Suggested");
     if (ok) {
-      kept.clear();
+      if (kept) kept.clear();
       box.value = "";
+      if (named) named.value = auto = "";
     }
   });
 
@@ -114,7 +167,7 @@ export function paintSuggestions(box) {
   if (!his) return void (box.innerHTML = `<p class="muted small">…</p>`);
   const tidied = ids("tidy");
   const row = (x) => `
-    <div class="past-line">${esc(x.text)}
+    <div class="past-line">${ideaHtml(x.text)}
       <span class="line-actions">
         <button class="link small" data-added="${esc(x.id)}">${x.addedAt ? "added ✓ · undo" : "mark as added"}</button>
         <button class="link small" data-tidy="${esc(x.id)}">${tidied.includes(x.id) ? "bring back" : "tidy away"}</button>

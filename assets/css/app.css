@@ -3629,7 +3629,7 @@ input,
   unicode-bidi: plaintext;
 }
 
-/* ---------------- star shapes ---------------- */
+/* ---------------- drawings in the sky ---------------- */
 /* Always a night sky, in both looks. */
 .night {
   position: fixed;
@@ -3681,23 +3681,6 @@ body.has-night {
   max-width: 480px;
   overflow: visible;
 }
-.night-star {
-  fill: #efe6d8;
-}
-.night-star.on {
-  fill: #ee9a8e;
-}
-.night-line,
-.night-lead {
-  fill: none;
-  stroke: #ee9a8e;
-  stroke-width: 0.7;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-}
-.night-lead {
-  opacity: 0.6;
-}
 .night [hidden] {
   display: none;
 }
@@ -3713,18 +3696,6 @@ body.has-night {
   50% {
     transform: scale(1.22);
     opacity: 0.55;
-  }
-}
-.night.whole .night-line {
-  stroke-width: 1.1;
-  transition: stroke-width 0.6s ease;
-}
-.night.whole .night-star {
-  animation: night-lit 0.9s ease-out;
-}
-@keyframes night-lit {
-  40% {
-    r: 2.9px;
   }
 }
 .night-note {
@@ -3777,16 +3748,6 @@ body.has-night {
   outline: 2px solid #ee9a8e;
   outline-offset: 2px;
 }
-/* For a keyboard or a screen reader: it shows when it's reached that way. */
-.night-step:not(:focus-visible) {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  min-height: 0;
-  padding: 0;
-  overflow: hidden;
-  clip-path: inset(50%);
-}
 .night-link {
   padding: 10px 8px;
 }
@@ -3824,18 +3785,6 @@ body.has-night {
   height: 266px;
   margin: 0 auto 12px;
 }
-.shape-pic path,
-.draw-box path {
-  fill: none;
-  stroke: #ee9a8e;
-  stroke-width: 1;
-  stroke-linejoin: round;
-  stroke-linecap: round;
-}
-.shape-pic circle,
-.draw-box .star {
-  fill: #ee9a8e;
-}
 .shape-when {
   text-align: center;
 }
@@ -3850,50 +3799,9 @@ body.has-night {
   font: inherit;
   font-size: calc(16px * var(--t));
 }
-.draw-box {
-  max-width: 330px;
-  margin: 0 auto 12px;
-}
-.draw-box svg {
-  display: block;
-  width: 100%;
-  border-radius: 4px;
-  background: #110e19;
-  cursor: crosshair;
-  touch-action: manipulation;
-}
-.draw-box .bg {
-  fill: #efe6d8;
-  opacity: 0.35;
-}
-.draw-box .first {
-  stroke: #efe6d8;
-  stroke-width: 0.7;
-}
-.draw-box .cursor {
-  fill: none;
-  stroke: #efe6d8;
-  stroke-width: 0.6;
-}
 .sky .hung {
   cursor: pointer;
-}
-.sky .hung-line {
-  fill: none;
-  stroke: #ee9a8e;
-  stroke-width: 0.22;
-  stroke-linejoin: round;
-  opacity: 0.45;
-}
-.sky .hung circle {
-  fill: #ee9a8e;
-  opacity: 0.6;
-}
-.sky .hung-touch {
-  fill: none;
-  stroke: transparent;
-  stroke-width: 7;
-  pointer-events: stroke;
+  opacity: 0.5;
 }
 #sky-shapes .link {
   display: block;
@@ -3901,8 +3809,202 @@ body.has-night {
 }
 @media (prefers-reduced-motion: reduce) {
   .night-ring,
-  .night-star,
   .night-note {
     animation: none !important;
   }
+}
+
+/* ---------------- sending a star ---------------- */
+.star-sky {
+  background: var(--sky);
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  overflow: hidden;
+}
+.star-sky svg {
+  display: block;
+  width: 100%;
+  height: min(52vh, 460px);
+}
+.star-sky .bg-star {
+  fill: #efe6d8;
+  opacity: 0.18;
+}
+.star-sky .joined {
+  stroke: #efe6d8;
+  stroke-width: 0.35;
+  stroke-linecap: round;
+  opacity: 0.6;
+}
+.star-sky .star-n {
+  fill: #ee9a8e;
+}
+.star-sky .star-m {
+  fill: var(--star-m);
+}
+.star-sky .landed {
+  fill: none;
+  stroke: #ee9a8e;
+  stroke-width: 0.4;
+  animation: star-land 1.4s ease-out forwards;
+}
+.star-sky .landed.by-m {
+  stroke: var(--star-m);
+}
+@keyframes star-land {
+  to {
+    r: 11;
+    opacity: 0;
+  }
+}
+.star-say {
+  min-height: 2.9em;
+  margin: 12px 0 4px;
+  text-align: center;
+  font-size: calc(20px * var(--t));
+  line-height: 1.4;
+}
+.pk-suggest {
+  margin: 14px 0 4px;
+  text-align: center;
+  font-size: calc(15px * var(--t));
+}
+.sheet .past-line {
+  overflow-wrap: anywhere;
+}
+
+/* ---------------- the drawing board ---------------- */
+.night-btn:disabled {
+  opacity: 0.4;
+}
+.board .night-title {
+  min-height: 30px;
+  color: #c9bfd6;
+}
+.board-sky {
+  cursor: crosshair;
+}
+.board-edge {
+  fill: none;
+  stroke: #efe6d8;
+  stroke-width: 0.25;
+  opacity: 0.35;
+}
+.board-tools {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 2px 18px;
+}
+.board-set {
+  display: flex;
+}
+.ink-btn {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+}
+.ink-btn i {
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: var(--c, #efe6d8);
+}
+.ink-btn .pen-0 {
+  width: 5px;
+  height: 5px;
+}
+.ink-btn .pen-1 {
+  width: 10px;
+  height: 10px;
+}
+.ink-btn .pen-2 {
+  width: 18px;
+  height: 18px;
+}
+.ink-btn[aria-checked="true"] i {
+  outline: 2px solid #efe6d8;
+  outline-offset: 4px;
+}
+.ink-btn:focus-visible {
+  outline: 2px solid #ee9a8e;
+  outline-offset: -2px;
+  border-radius: 4px;
+}
+.board-foot {
+  gap: 0 2px;
+}
+.board-foot .night-btn {
+  padding: 8px 12px;
+}
+.board-foot .night-main {
+  background: #b84a68;
+  color: #fff;
+  text-decoration: none;
+}
+.shape-acts {
+  justify-content: center;
+}
+.draw-card,
+.sky-card {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  width: 100%;
+  margin: 0 0 14px;
+  color: var(--ink);
+  font: inherit;
+  font-size: calc(15px * var(--t));
+  text-align: start;
+}
+.sky-card {
+  border-color: #110e19;
+  background: #1b1628;
+  color: #efe6d8;
+}
+.sky-card b,
+.sky-card small {
+  display: block;
+}
+.sky-card small {
+  color: #c9bfd6;
+  font-size: calc(13px * var(--t));
+}
+.sky-card-mark {
+  color: #ee9a8e;
+  font-size: calc(26px * var(--t));
+}
+.draw-mark {
+  color: var(--accent-text);
+  font-size: calc(20px * var(--t));
+}
+.sky-draw {
+  margin: 14px 0;
+}
+.shape-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(84px, 1fr));
+  gap: 14px 10px;
+  padding-top: 10px;
+}
+.shape-grid button {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  text-align: center;
+}
+.shape-grid .shape-pic {
+  width: 100%;
+  height: auto;
+}
+.shape-grid small {
+  display: block;
+  overflow-wrap: anywhere;
 }

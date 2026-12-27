@@ -4,9 +4,10 @@ import { $, $$, esc, buzz, toast, rng, reduceMotion, sent, isDenied } from "../u
 import { until, fmtLong, fmtKey, dayKey, addDays } from "../time.js";
 import { db, doc, getDoc } from "../fb.js";
 import { loadTeaser } from "../teaser.js";
-import { starSpots, joinedDays, daySpot } from "../sky.js";
-import { hung } from "../shapes.js";
-import { hungHtml, hungList, shapeSheet } from "./shapes.js";
+import { starSpots, joinedDays, daySpot, skyBack } from "../sky.js";
+import { hung, skyTime } from "../shapes.js";
+import { hungHtml, mountHungList, watchAgain, drawToday, drawWords } from "./shapes.js";
+import { SHAPES } from "../config.js";
 import { herOpened } from "../herlines.js";
 import { mountOurSongs, paintOurSongs, loadHis } from "./oursongs.js";
 
@@ -29,6 +30,7 @@ export function unmount() {
 }
 export function update(what) {
   if (page === "sky" && what === "stars") return paintStars();
+  if (page === "sky" && what === "shapes") return loadHung();
   if (page === "" && (what === "stars" || what === "settings" || what === "letters")) return list();
   if (page === "side-c" && ["stars", "letters", "someday"].includes(what) && $("#facts", root)) $("#facts", root).innerHTML = facts();
   if (page === "our-songs" && (what === "whys" || what === "settings")) paintOurSongs();
@@ -65,7 +67,7 @@ function list() {
     </a>
     <a class="record" href="#/our-songs">
       <span class="disc" aria-hidden="true"><span>♪</span></span>
-      <span class="record-text"><b>Our songs</b><small>the playlist, and why</small></span>
+      <span class="record-text"><b>Our songs</b><small>all of them, and why</small></span>
     </a>
     <a class="record" href="#/sky">
       <span class="disc disc-sky" aria-hidden="true"><span>✦</span></span>
@@ -128,7 +130,7 @@ async function sideC() {
 /* ---------------- our sky ---------------- */
 
 let joined = null; // days already drawn, so only a new meeting is drawn in
-let shapes = []; // the star shapes from before it opened
+let shapes = []; // the drawings
 
 function sky() {
   joined = null;
@@ -145,6 +147,7 @@ function sky() {
       <span id="sky-first" hidden><i class="dot dot-first"></i>first night</span>
       <span id="sky-total" class="meta"></span>
     </div>
+    ${SHAPES && !skyTime() ? `<button class="btn btn-quiet btn-block sky-draw" id="sky-draw"></button>` : ""}
     <div id="sky-shapes"></div>`;
   paintStars();
   // The same without touching the sky, for a keyboard or VoiceOver.
@@ -160,18 +163,14 @@ function sky() {
   const show = (e) => {
     const b = e.target.closest("[data-shape]");
     const s = b && shapes.find((x) => x.id === b.dataset.shape);
-    if (s) shapeSheet(s);
+    if (s) watchAgain(s);
   };
   here.addEventListener("click", show);
   $("#sky-shapes", root).addEventListener("click", show);
-  hung()
-    .then((all) => {
-      if (!here.isConnected) return;
-      shapes = all;
-      $("#sky-shapes", root).innerHTML = hungList(all);
-      paintStars();
-    })
-    .catch((e) => console.warn("shapes", e));
+  shapes = [];
+  const draw = $("#sky-draw", root);
+  if (draw) draw.onclick = () => drawToday(loadHung);
+  loadHung();
   $("#sky", root).addEventListener("pointerdown", async (e) => {
     if (e.target.closest("[data-shape]")) return; // that opens the shape
     const svg = e.currentTarget;
@@ -196,14 +195,27 @@ function sky() {
   });
 }
 
+function loadHung() {
+  const here = $("#sky", root);
+  if (!here) return;
+  const draw = $("#sky-draw", root);
+  if (draw) draw.innerHTML = drawWords();
+  hung()
+    .then((all) => {
+      if (!here.isConnected) return;
+      shapes = all;
+      mountHungList($("#sky-shapes", root), all);
+      paintStars();
+    })
+    .catch((e) => console.warn("shapes", e));
+}
+
 function paintStars() {
   const svg = $("#sky", root);
   if (!svg) return;
   const nena = S.p.nenaUid;
   let html = "";
-  // a few faint background stars, always the same
-  const bg = rng("background");
-  for (let i = 0; i < 60; i++) html += `<circle cx="${(bg() * 100).toFixed(2)}" cy="${(bg() * 140).toFixed(2)}" r="${(0.12 + bg() * 0.15).toFixed(2)}" class="bg-star"/>`;
+  html += skyBack();
   html += hungHtml(shapes);
   // days they both sent a star: one thin line, behind the stars
   const lines = joinedDays(S.stars, S.p);

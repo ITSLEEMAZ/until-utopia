@@ -3,6 +3,7 @@ import { S, onChange, addStar, toDate, ts, readOpened } from "../state.js";
 import { $, $$, esc, openSheet, ask, toast, buzz, store, reduceMotion, keepFocus, isDenied, sent, LATER } from "../ui.js";
 import { SEALS, WHEN, STAMPS, sealHtml, stampHtml } from "../seals.js";
 import { songRow, pickSong } from "../songs.js";
+import { starSheet } from "../starsky.js";
 import { freshSong, forLetter, readUses, writeUses, letterUse } from "../recordings.js";
 import { fmtShort, fmtWhen, fmtLong, inWords, dayKey, addDays, midnightOf, until } from "../time.js";
 import { CAPSULE_DAY } from "../config.js";
@@ -332,14 +333,7 @@ function showLetter(sheet, l0, content, fresh) {
     if (keep) keep.onclick = () => setKept(cur(), !kept);
     const star = $("#send-star", sheet.body);
     if (star)
-      star.onclick = async () => {
-        buzz(10);
-        try {
-          toast((await sent(addStar(1))) ? `A star for ${S.p.nameOf(cur().from)}` : LATER);
-        } catch {
-          toast("The star didn't go through.");
-        }
-      };
+      star.onclick = () => starSheet({ sky: false });
     const un = $("#unsend", sheet.body);
     if (un)
       un.onclick = async () => {
@@ -349,7 +343,7 @@ function showLetter(sheet, l0, content, fresh) {
             w.delete(doc(db, "letters", id, "body", "content"));
             w.delete(doc(db, "letters", id));
           };
-          if (content.rec) {
+          if (content.rec && S.p.isMaz) {
             // Its recording locks again, unless something else has opened it.
             await runTransaction(db, async (tx) => {
               const uses = await readUses(tx, content.rec);
@@ -730,11 +724,11 @@ export function writeLetter(id) {
       await runTransaction(db, async (tx) => {
         if ((await tx.get(ref)).exists()) return;
         const rec = song && song.rec;
-        const uses = rec && (await readUses(tx, rec));
-        if (rec && !uses) throw new Error("recording gone");
+        const uses = rec && S.p.isMaz && (await readUses(tx, rec)); // what she can pick is open already
+        if (rec && S.p.isMaz && !uses) throw new Error("recording gone");
         put(tx);
         // Its recording opens with it: both or neither.
-        if (rec) writeUses(tx, rec, uses, { add: { [letterUse(ref.id)]: opensAt ? ts(opensAt) : "now" } });
+        if (uses) writeUses(tx, rec, uses, { add: { [letterUse(ref.id)]: opensAt ? ts(opensAt) : "now" } });
       });
       letterSent(ref.id, opensAt);
       // Something written since the tap stays.

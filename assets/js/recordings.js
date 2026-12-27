@@ -4,6 +4,7 @@
      recordings/{id}/pieces/{n} the audio itself, in order. With `set` in recordings/{id} they're called
                                 {set}-{n}: a whole second version was written, then switched to (evenAll)
      recordingNotes/{id}        only for Maz: name, wave, `uses` (what it's attached to, and when each opens),
+                                `uses.shelf`: she can pick it herself (shelf.js),
                                 `birthday: true` when it's for her birthday, `level` once its volume was seen
                                 to (`steps` of 1.5 dB, or `no`), and `spare`: a set that isn't in use
      recordingNotes/playlist    only for Maz: { birthday: [playlist ids] }, the same mark for the playlist's songs
@@ -270,6 +271,7 @@ export function forgetRecordings() {
 export const letterUse = (id) => "letter_" + id;
 export const dayUse = (day) => "day_" + day;
 export const LIST_USE = "list"; // its turn among the daily songs
+export const SHELF_USE = "shelf"; // she can pick it (shelf.js)
 
 const NOW = serverTimestamp;
 const isTime = (v) => !!(v && v.toMillis);

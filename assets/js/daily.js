@@ -16,12 +16,14 @@
    in here names them: the marks are in recordingNotes (see recordings.js). */
 import { S } from "./state.js";
 import { PLAYLIST, UNIQUE, toSong } from "./playlist.js";
+import { SPOTIFY } from "./config.js";
 import { addDays, dayKey } from "./time.js";
 import { rng } from "./ui.js";
 import { recSong } from "./recordings.js";
 import { recKey, isRec, recId, pickKey, picksOf, toSaved, herPicks } from "./picks.js";
 
-const byId = new Map(UNIQUE.map((s) => [s.id, s]));
+const LIST = SPOTIFY ? UNIQUE : []; // without it nothing here ever comes up with one of those
+const byId = new Map(LIST.map((s) => [s.id, s]));
 
 export { recKey, isRec, recId, picksOf };
 
@@ -51,7 +53,7 @@ export function withAdder(daily, keys, who) {
 
 /* Until Maz saves a list: every song, in one fixed shuffle. */
 export const BUILT_IN = (() => {
-  const order = UNIQUE.map((s) => s.id);
+  const order = LIST.map((s) => s.id);
   const r = rng("b2b-daily");
   for (let i = order.length - 1; i > 0; i--) {
     const j = Math.floor(r() * (i + 1));
@@ -92,32 +94,37 @@ function insteadOf(list, day) {
     const id = list.order[(i + (n >> 1) + k) % n];
     if (byId.has(id)) return id;
   }
+  // Only his own: another one of those, the same on both phones.
+  if (!SPOTIFY) return n > 1 ? list.order[(i + (n >> 1)) % n] : undefined;
   const others = spare(list);
   return others[wrap(daysFrom(list.start, day), others.length)];
 }
 
 const saved = () => (S.settings && S.settings.dailySongs) || {};
-const song = (key) => (isRec(key) ? { rec: recId(key) } : toSong(byId.get(key)));
+const song = (key) => (!key ? null : isRec(key) ? { rec: recId(key) } : toSong(byId.get(key)));
 
 /* ---------------- the songs someone picked for a day ---------------- */
 
 /** What Maz set for a day. */
 export const setSongsOn = (day, daily = saved()) => picksOf(daily.dates && daily.dates[day]);
 
-/** The list's song: a playlist song, or { rec: id }. */
+/** The list's song: a playlist song, or { rec: id }. null when nothing is on. */
 export const listSongOn = (day, daily = saved()) => song(at(orderOn(day, daily), day));
-/** The playlist song for a day whose recording can't be read. */
+/** The song for a day whose recording can't be read, or null. */
 export function fallbackOn(day, daily = saved()) {
   return song(insteadOf(orderOn(day, daily), day));
 }
 
 /** Today's songs, in the order this person hears them: the other's first, then their own.
-    [{ song, by: ["M", "N"], who picked it; [] = the list }], or null while a recording is being looked up. */
+    [{ song, by: ["M", "N"], who picked it; [] = the list }], [] when there's none, or null while a
+    recording is being looked up. */
 export function todaysQueue() {
   const day = dayKey();
-  const hers = S.today === day ? herPicks(S.songOfDay) : [];
-  const his = setSongsOn(day).map((s) => (s.rec ? recSong(s.rec) : s));
-  if (his.includes(undefined)) return null;
+  const now = (s) => (s.rec ? recSong(s.rec) : s);
+  const picked = (S.today === day ? herPicks(S.songOfDay) : []).map(now);
+  const his = setSongsOn(day).map(now);
+  if (his.includes(undefined) || picked.includes(undefined)) return null;
+  const hers = picked.filter(Boolean);
   const maz = his.filter(Boolean).map((song) => ({ song, by: ["M"] }));
   const nena = hers.map((song) => ({ song, by: ["N"] }));
   const [queue, after] = S.p.isNena ? [maz, nena] : [nena, maz];
@@ -129,9 +136,12 @@ export function todaysQueue() {
   }
   if (queue.length) return queue;
   let own = listSongOn(day);
-  if (own.rec) own = recSong(own.rec);
+  if (own && own.rec) own = recSong(own.rec);
   if (own === undefined) return null;
-  return [{ song: own || fallbackOn(day), by: [] }];
+  if (!own) own = fallbackOn(day);
+  if (own && own.rec) own = recSong(own.rec);
+  if (own === undefined) return null;
+  return own ? [{ song: own, by: [] }] : [];
 }
 
 /* ---------------- changing it (Maz) ---------------- */
@@ -197,7 +207,7 @@ export function settled(daily, { marked = new Set(), today = dayKey(), roll = Ma
   const secret = orderOn(tomorrow, next).order.filter((k) => marked.has(k));
   if (secret.length) next = withSwitches(next, Object.fromEntries(secret.map((k) => [k, false])), today, { empty: true });
   const list = orderOn(tomorrow, next);
-  if (hasPlaylist(list.order)) return next;
+  if (!SPOTIFY || hasPlaylist(list.order)) return next;
   const gone = removedIds(next);
   const free = BUILT_IN.order.filter((id) => !marked.has(id));
   const pool = free.some((id) => !gone.has(id)) ? free.filter((id) => !gone.has(id)) : free;
@@ -242,7 +252,7 @@ export function withoutRec(daily, id, today = dayKey()) {
   if (orderOn(addDays(today, 1), daily).order.includes(key)) next = withSwitches(next, { [key]: false }, today, { empty: true });
   if (base.order.includes(key)) {
     const stand = insteadOf(base, today);
-    next = { ...next, before: { ...base, order: base.order.map((k) => (k === key ? stand : k)) } };
+    next = { ...next, before: { ...base, order: base.order.map((k) => (k === key ? stand : k)).filter((k) => k && k !== key) } };
   }
   if (next.seen && next.seen[key]) {
     const { [key]: was, ...seen } = next.seen;

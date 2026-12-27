@@ -11,6 +11,14 @@ const spots = new Map(); // star doc id -> places so far
    side and hers on the other. Joined days then stay short lines, even after a year. */
 const around = (r) => ({ x: 10 + r() * 80, y: 10 + r() * 118 });
 
+/** A few faint stars behind everything, always the same. */
+export function skyBack() {
+  const bg = rng("background");
+  let html = "";
+  for (let i = 0; i < 60; i++) html += `<circle cx="${(bg() * 100).toFixed(2)}" cy="${(bg() * 140).toFixed(2)}" r="${(0.12 + bg() * 0.15).toFixed(2)}" class="bg-star"/>`;
+  return html;
+}
+
 /** The middle of a day's own spot. */
 export const daySpot = (day) => around(rng("spot:" + day));
 

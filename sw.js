@@ -2,14 +2,14 @@
    What's saved is always one whole version. Its files are fetched together when this worker is
    installed and never replaced afterwards, so two versions can't meet in one page. Firebase traffic
    is never touched. */
-const V = "30";
+const V = "32";
 const CACHE = "b2b-v" + V;
 const FONTS = "b2b-fonts";
 const PATIENCE = 3500; // a connection that's slower than this gets the saved copy
 /* Everything the site needs to open without a connection. A new file in assets/js goes in this list too. */
 const MODULES = `
-  config copy daily dailysave device door drafts fb find firebase-config firstnight herlines lines names news opened pages picture player playlist picks push recordings seals
-  shapes sidea sky songs state suggestions tags teaser theme time ui underline whys views/admin views/ahead views/dailysongs views/doornote views/home views/how
+  config copy daily dailysave device door drafts fb find firebase-config firstnight herlines lines names news opened pages picture player playlist picks push recordings seals shelf
+  shapes sidea sky songs starsky ink state suggestions tags teaser theme time ui underline whys views/admin views/ahead views/dailysongs views/doornote views/home views/how
   views/launch views/letters views/linelist views/meanwhile views/oursongs views/ready views/recordings views/records views/sections views/shapes views/someday`;
 const PAGES = ["./index.html", "./side-b/index.html", "./archive/2025/index.html"]; // each says its version in a meta tag
 const full = (u) => new URL(u, self.registration.scope).href;

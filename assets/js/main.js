@@ -20,7 +20,7 @@ import {
   ready,
   forgetSaved,
 } from "./fb.js";
-import { toEmail, NAMES } from "./config.js";
+import { toEmail, NAMES, RECORDINGS } from "./config.js";
 import { S, emit, onChange, watchAll, alsoStop, watchSettings, saveProfile, stopAll, launchAt, savedLaunch, launchSure, doubtLaunch, markPresence, checkDay, loadDaily, serverNow, clockSure } from "./state.js";
 import { $, $$, esc, toast, openSheet, closeAllSheets, store, ask, forgetPrivate } from "./ui.js";
 import { initTheme, setThemePref, themePref, SIZES, textPref, setTextPref } from "./theme.js";
@@ -32,6 +32,7 @@ import { sendPage } from "./pages.js";
 import { mountCountdown, mountOpening, mountInstall, installSheet } from "./views/launch.js";
 import { watchWhys } from "./whys.js";
 import { suggestSheet, watchSuggestions, newSuggestion } from "./suggestions.js";
+import { checkShelf } from "./shelf.js";
 import { copySheet } from "./copy.js";
 import { closeNight } from "./views/shapes.js";
 import { forgetOpened } from "./opened.js";
@@ -662,6 +663,7 @@ async function enter(user) {
   watchAll();
   alsoStop(watchWhys());
   if (S.p.isMaz) alsoStop(watchSuggestions());
+  if (S.p.isMaz && RECORDINGS) setTimeout(() => S.user === user && checkShelf(), 6000); // once the page has settled
   checkPush();
   // So the phone doesn't clear it by itself when space is short. (Elsewhere a browser might ask about it.)
   if ((standalone() || isIOS()) && navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});

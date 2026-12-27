@@ -8,6 +8,7 @@ import { pickSong, songRow, coverHtml } from "../songs.js";
 import { RECORDINGS } from "../config.js";
 import { nextTurn, recKey, adderOf, lastOn, withSwitches } from "../daily.js";
 import { saveDaily } from "../dailysave.js";
+import { syncShelf } from "../shelf.js";
 import { close as closePlayer, playRange, cue } from "../player.js";
 import {
   listRecordings,
@@ -51,6 +52,7 @@ export async function loadList() {
   try {
     list = await listRecordings();
     locked = false;
+    syncShelf(); // what she can pick from follows it
   } catch (e) {
     console.warn("recordings", e);
     if (!list) list = [];
@@ -173,9 +175,9 @@ async function evenOut() {
 
 /* ---------------- adding ---------------- */
 
-/* Title, artist and cover, his to change. "Fill in from a song" only saves typing. */
+/* Title, artist and cover, his to change. "Fill in from a Spotify link" only saves typing. */
 const detailsHtml = `
-  <button type="button" class="btn btn-quiet btn-block" id="rc-fill">Fill in from a song</button>
+  <button type="button" class="btn btn-quiet btn-block" id="rc-fill">Fill in from a Spotify link</button>
   <label class="field"><span>Title</span><input id="rc-title" maxlength="120" autocomplete="off" /></label>
   <label class="field"><span>Artist <span class="muted">(optional)</span></span><input id="rc-artist" maxlength="120" autocomplete="off" /></label>
   <div class="field"><span>Cover <span class="muted">(optional, any picture or drawing)</span></span><div id="rc-cover"></div></div>`;
@@ -200,7 +202,7 @@ function mountDetails(el, song = {}, changed = () => {}) {
     },
   });
   $("#rc-fill", el).onclick = async () => {
-    const s = await pickSong({ title: "Fill in from a song" });
+    const s = await pickSong({ title: "Fill in from a Spotify link", link: true });
     if (!s) return;
     title.value = s.title.slice(0, 120);
     artist.value = s.artist.slice(0, 120);
@@ -711,7 +713,7 @@ export function editSheet(r, by) {
     const detail = [
       "This is a song you sang. Deleting it is for good; it can't be put back.",
       lossOf(r) || "Nothing uses it.",
-      lastOn([recKey(r.id)]) && "Nothing else is on, so the days go back to songs from the playlist.",
+      lastOn([recKey(r.id)]) && "Nothing else is on, so days without a pick have no song.",
       adderOf(recKey(r.id)) !== "M" && `${S.p.other} added this one. ${S.p.other} isn't told.`,
     ];
     if (!(await ask("Delete this song?", { yes: "Delete it", detail }))) return;

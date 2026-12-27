@@ -2,8 +2,8 @@
 <html lang="en" data-theme="paper">
   <head>
     <meta charset="UTF-8" />
-    <meta name="version" content="32" />
-    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="version" content="35" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
     <meta name="theme-color" content="#f6efe4" />
     <meta name="robots" content="noindex, nofollow" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -30,13 +30,15 @@
         /* The fonts come when they come: added from here, the first screen doesn't wait for them. */
         var l = document.createElement("link");
         l.rel = "stylesheet";
-        l.href = "https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,400;0,9..144,600;1,9..144,400&family=DM+Sans:wght@400;500;700&family=Gaegu:wght@400;700&display=swap";
+        l.href = "https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,400;0,9..144,600;1,9..144,400&family=DM+Sans:wght@400;500;700&family=Gaegu:wght@400;700&family=Noto+Naskh+Arabic:wght@400;600&family=Rubik:wght@400;500;700&family=Playpen+Sans+Arabic:wght@400;700&display=swap";
         document.head.appendChild(l);
       })();
     </script>
+    <!-- No zooming with two fingers (iPhones ignore the line above). Text size is in settings. -->
+    <script>document.addEventListener("gesturestart", function (e) { e.preventDefault(); }, { passive: false });</script>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link rel="stylesheet" href="assets/css/app.css?v=32" />
+    <link rel="stylesheet" href="assets/css/app.css?v=35" />
     <!-- what main.js needs, asked for at once (preload.py) -->
     <link rel="modulepreload" href="https://www.gstatic.com/firebasejs/13.5.1/firebase-app.js" />
     <link rel="modulepreload" href="https://www.gstatic.com/firebasejs/13.5.1/firebase-auth.js" />
@@ -135,6 +137,6 @@
         p.querySelector("button").onclick = function () { location.reload(); };
       }, 12000);
     </script>
-    <script type="module" src="assets/js/main.js?v=32"></script>
+    <script type="module" src="assets/js/main.js?v=35"></script>
   </body>
 </html>

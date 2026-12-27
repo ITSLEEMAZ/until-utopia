@@ -2,7 +2,7 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta name="version" content="32" />
+    <meta name="version" content="35" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="robots" content="noindex, nofollow" />
     <meta name="referrer" content="no-referrer" />
@@ -12,9 +12,9 @@
     <style>
       :root { --bg: #f6efe4; --ink: #3a2e2a; --muted: #756055; --accent: #c0516e; color-scheme: light; }
       @media (prefers-color-scheme: dark) { :root { --bg: #16131f; --ink: #efe6d8; --muted: #a99db8; color-scheme: dark; } }
-      body { margin: 0; min-height: 100svh; display: grid; place-items: center; background: var(--bg); color: var(--ink); font: 16px/1.6 "DM Sans", system-ui, sans-serif; text-align: center; }
+      body { margin: 0; min-height: 100svh; display: grid; place-items: center; background: var(--bg); color: var(--ink); font: 16px/1.6 "DM Sans", "Rubik", system-ui, sans-serif; text-align: center; }
       main { padding: 32px 24px; max-width: 340px; }
-      h1 { font: 400 30px/1.2 Fraunces, Georgia, serif; margin: 0 0 12px; }
+      h1 { font: 400 30px/1.2 "Fraunces", "Noto Naskh Arabic", Georgia, serif; margin: 0 0 12px; }
       p { margin: 0 0 20px; color: var(--muted); }
       a, button { display: inline-block; font: inherit; color: #fff; background: var(--accent); border: 0; border-radius: 4px; padding: 12px 22px; margin: 0 4px 10px; text-decoration: none; cursor: pointer; }
       a.quiet { color: var(--ink); background: none; text-decoration: underline; }
@@ -32,6 +32,6 @@
         if (!window.sideAReady) document.querySelector("#say").innerHTML = '<h1>Side A</h1><p>This is taking a while. Check your connection, then try again.</p><button onclick="location.reload()">Try again</button><br><a class="quiet" href="../../">Back to the mailbox</a>';
       }, 12000);
     </script>
-    <script type="module" src="load.js?v=32"></script>
+    <script type="module" src="load.js?v=35"></script>
   </body>
 </html>

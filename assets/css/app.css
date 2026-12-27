@@ -70,6 +70,7 @@
   -webkit-tap-highlight-color: transparent;
 }
 html {
+  touch-action: pan-x pan-y; /* scrolls, never zooms */
   background: var(--bg);
   -webkit-text-size-adjust: 100%;
   text-size-adjust: 100%;
@@ -80,7 +81,7 @@ body {
   min-height: 100dvh;
   background: var(--bg);
   color: var(--ink);
-  font: 400 calc(15px * var(--t))/1.5 "DM Sans", system-ui, -apple-system, sans-serif;
+  font: 400 calc(15px * var(--t))/1.5 "DM Sans", "Rubik", system-ui, -apple-system, sans-serif;
   overflow-x: hidden;
 }
 body.has-sheet {
@@ -204,7 +205,7 @@ body.has-player .screen {
 .section-title,
 .month-title,
 .letter-title {
-  font-family: "Fraunces", Georgia, serif;
+  font-family: "Fraunces", "Noto Naskh Arabic", Georgia, serif;
   font-weight: 400;
   margin: 0;
   letter-spacing: -0.01em;
@@ -233,7 +234,7 @@ body.has-player .screen {
   font-size: calc(24px * var(--t-big));
 }
 .lede {
-  font-family: "Fraunces", Georgia, serif;
+  font-family: "Fraunces", "Noto Naskh Arabic", Georgia, serif;
   font-style: italic;
   color: var(--muted);
   margin: -4px 0 16px;
@@ -246,7 +247,7 @@ body.has-player .screen {
   font-size: calc(13px * var(--t));
 }
 .hand {
-  font-family: "Gaegu", cursive;
+  font-family: "Gaegu", "Playpen Sans Arabic", cursive;
   font-size: calc(20px * var(--t));
   color: var(--muted);
 }
@@ -420,7 +421,7 @@ button.link {
   appearance: none;
 }
 .letter-input {
-  font-family: "Fraunces", Georgia, serif !important;
+  font-family: "Fraunces", "Noto Naskh Arabic", Georgia, serif !important;
   font-size: calc(17px * var(--t)) !important;
   line-height: 1.7;
   resize: vertical;
@@ -578,7 +579,7 @@ body:not(.in-app) .player {
   flex: 1;
 }
 .song-title {
-  font-family: "Fraunces", Georgia, serif;
+  font-family: "Fraunces", "Noto Naskh Arabic", Georgia, serif;
   font-size: calc(16.5px * var(--t));
   white-space: nowrap;
   overflow: hidden;
@@ -791,7 +792,7 @@ body:not(.in-app) .player {
   min-width: 0;
 }
 .letter-card-title {
-  font-family: "Fraunces", Georgia, serif;
+  font-family: "Fraunces", "Noto Naskh Arabic", Georgia, serif;
   font-size: calc(19px * var(--t));
   overflow-wrap: anywhere;
 }
@@ -799,7 +800,7 @@ body:not(.in-app) .player {
   padding: 4px 0;
 }
 .line-text {
-  font-family: "Fraunces", Georgia, serif;
+  font-family: "Fraunces", "Noto Naskh Arabic", Georgia, serif;
   font-style: italic;
   color: var(--accent-text);
   font-size: calc(20px * var(--t));
@@ -828,7 +829,7 @@ body:not(.in-app) .player {
   margin: 0;
 }
 .star-card .met {
-  font-family: "Fraunces", Georgia, serif;
+  font-family: "Fraunces", "Noto Naskh Arabic", Georgia, serif;
   font-style: italic;
   font-size: calc(14px * var(--t));
 }
@@ -874,7 +875,7 @@ body:not(.in-app) .player {
   flex-direction: column;
 }
 .bday-count b {
-  font-family: "Fraunces", Georgia, serif;
+  font-family: "Fraunces", "Noto Naskh Arabic", Georgia, serif;
   font-weight: 400;
   font-size: calc(24px * var(--t-big));
   line-height: 1.2;
@@ -971,7 +972,7 @@ body:not(.in-app) .player {
   min-width: 0;
 }
 .row-text b {
-  font-family: "Fraunces", Georgia, serif;
+  font-family: "Fraunces", "Noto Naskh Arabic", Georgia, serif;
   font-weight: 400;
   font-size: calc(17px * var(--t));
   overflow-wrap: anywhere;
@@ -1023,7 +1024,7 @@ body:not(.in-app) .player {
   padding-right: 60px;
 }
 .letter-text {
-  font-family: "Fraunces", Georgia, serif;
+  font-family: "Fraunces", "Noto Naskh Arabic", Georgia, serif;
   font-size: calc(17.5px * var(--t));
   line-height: 1.7;
   overflow-wrap: anywhere;
@@ -1174,7 +1175,7 @@ body:not(.in-app) .player {
   padding: 12px 0;
 }
 .someday-text {
-  font-family: "Fraunces", Georgia, serif;
+  font-family: "Fraunces", "Noto Naskh Arabic", Georgia, serif;
   font-size: calc(18px * var(--t));
   overflow-wrap: anywhere;
 }
@@ -1217,7 +1218,7 @@ body:not(.in-app) .player {
   min-width: 0;
 }
 .record-text b {
-  font-family: "Fraunces", Georgia, serif;
+  font-family: "Fraunces", "Noto Naskh Arabic", Georgia, serif;
   font-weight: 400;
   font-size: calc(18px * var(--t));
 }
@@ -1244,7 +1245,7 @@ body:not(.in-app) .player {
   display: grid;
   place-items: center;
   background: var(--paper);
-  font-family: "Fraunces", Georgia, serif;
+  font-family: "Fraunces", "Noto Naskh Arabic", Georgia, serif;
   font-size: calc(var(--d) * 0.2);
   color: var(--ink);
 }
@@ -1298,7 +1299,7 @@ body:not(.in-app) .player {
   text-align: center;
 }
 .reason {
-  font-family: "Fraunces", Georgia, serif;
+  font-family: "Fraunces", "Noto Naskh Arabic", Georgia, serif;
   font-style: italic;
   font-size: calc(20px * var(--t));
   min-height: 1.6em;
@@ -1320,7 +1321,7 @@ body:not(.in-app) .player {
   flex-direction: column;
 }
 .facts b {
-  font-family: "Fraunces", Georgia, serif;
+  font-family: "Fraunces", "Noto Naskh Arabic", Georgia, serif;
   font-weight: 400;
   font-size: calc(22px * var(--t-big));
 }
@@ -1329,7 +1330,7 @@ body:not(.in-app) .player {
   font-size: calc(12px * var(--t));
 }
 .past-line {
-  font-family: "Fraunces", Georgia, serif;
+  font-family: "Fraunces", "Noto Naskh Arabic", Georgia, serif;
   font-style: italic;
   margin: 0;
   padding: 10px 0;
@@ -1338,7 +1339,7 @@ body:not(.in-app) .player {
 }
 .past-line small {
   display: block;
-  font-family: "DM Sans", sans-serif;
+  font-family: "DM Sans", "Rubik", sans-serif;
   font-style: normal;
   color: var(--muted);
   font-size: calc(12px * var(--t));
@@ -1346,7 +1347,7 @@ body:not(.in-app) .player {
 .line-actions {
   display: flex;
   gap: 18px;
-  font-family: "DM Sans", sans-serif;
+  font-family: "DM Sans", "Rubik", sans-serif;
   font-style: normal;
 }
 .line-actions .link {
@@ -1475,7 +1476,7 @@ body:not(.in-app) .player {
   display: grid;
   place-items: center;
   background: var(--accent);
-  font-family: "Fraunces", Georgia, serif;
+  font-family: "Fraunces", "Noto Naskh Arabic", Georgia, serif;
   font-size: calc(28px * var(--t-big));
   color: #fff;
 }
@@ -1502,7 +1503,7 @@ body:not(.in-app) .player {
   border: 1px dashed var(--rose);
 }
 .countdown b {
-  font-family: "Fraunces", Georgia, serif;
+  font-family: "Fraunces", "Noto Naskh Arabic", Georgia, serif;
   font-weight: 400;
   font-size: calc(28px * var(--t-big));
   font-variant-numeric: tabular-nums;
@@ -1510,11 +1511,6 @@ body:not(.in-app) .player {
 .countdown small {
   color: var(--muted);
   font-size: calc(12px * var(--t));
-}
-.launch-links {
-  display: flex;
-  gap: 18px;
-  margin-top: 6px;
 }
 
 /* ---------------- admin ---------------- */
@@ -1594,7 +1590,7 @@ body:not(.in-app) .player {
   transform: rotate(45deg);
 }
 .ad-mark {
-  font: 400 calc(12.5px * var(--t)) "DM Sans", system-ui, sans-serif;
+  font: 400 calc(12.5px * var(--t)) "DM Sans", "Rubik", system-ui, sans-serif;
   color: var(--accent-text);
 }
 .ad-body {
@@ -1907,11 +1903,11 @@ body.has-player .toast {
   gap: 12px;
   padding: 10px 0;
   border-bottom: 1px solid var(--line);
-  font-family: "Fraunces", Georgia, serif;
+  font-family: "Fraunces", "Noto Naskh Arabic", Georgia, serif;
   font-size: calc(16.5px * var(--t));
 }
 .teaser-list li span {
-  font-family: "DM Sans", sans-serif;
+  font-family: "DM Sans", "Rubik", sans-serif;
   font-size: calc(12px * var(--t));
   color: var(--muted);
   width: 20px;
@@ -1920,7 +1916,7 @@ body.has-player .toast {
 .teaser-list li i {
   margin-left: auto;
   font-style: normal;
-  font-family: "DM Sans", sans-serif;
+  font-family: "DM Sans", "Rubik", sans-serif;
   font-size: calc(11.5px * var(--t));
   color: var(--rose-text);
   border: 1px dashed var(--rose);
@@ -1947,7 +1943,7 @@ body.has-player .toast {
 }
 .hint p {
   margin: 2px 0 0;
-  font-family: "Fraunces", Georgia, serif;
+  font-family: "Fraunces", "Noto Naskh Arabic", Georgia, serif;
   font-style: italic;
   font-size: calc(17px * var(--t));
   overflow-wrap: anywhere;
@@ -2016,7 +2012,7 @@ body.has-player .toast {
   fill: var(--muted);
 }
 .last-ten {
-  font-family: "Fraunces", Georgia, serif;
+  font-family: "Fraunces", "Noto Naskh Arabic", Georgia, serif;
   font-weight: 400;
   font-size: 96px;
   line-height: 1;
@@ -2085,19 +2081,12 @@ body.has-player .toast {
   padding: 6px 0 2px;
 }
 .clue-old p {
-  font-family: "Gaegu", cursive;
+  font-family: "Gaegu", "Playpen Sans Arabic", cursive;
   font-size: calc(18px * var(--t));
   color: var(--muted);
 }
 .cd-song {
   width: 100%;
-}
-.launch-links {
-  flex-wrap: wrap;
-  justify-content: center;
-}
-.launch-links .link {
-  padding: 8px 0;
 }
 .envelope-lg {
   width: min(320px, 92%);
@@ -2130,7 +2119,7 @@ body.has-player .toast {
   background: none;
   text-align: left;
   text-decoration: none;
-  font-family: "Fraunces", Georgia, serif;
+  font-family: "Fraunces", "Noto Naskh Arabic", Georgia, serif;
   font-size: calc(16px * var(--t));
   overflow-wrap: anywhere;
 }
@@ -2244,7 +2233,7 @@ body.has-player .toast {
 }
 .i-text {
   fill: var(--ink);
-  font: 500 14px "DM Sans", sans-serif;
+  font: 500 14px "DM Sans", "Rubik", sans-serif;
 }
 .i-ring {
   fill: none;
@@ -2312,7 +2301,7 @@ body.has-player .toast {
 
 /* ---------------- what the name means ---------------- */
 .meaning {
-  font-family: "Fraunces", Georgia, serif;
+  font-family: "Fraunces", "Noto Naskh Arabic", Georgia, serif;
   font-size: calc(15px * var(--t));
   line-height: 1.4;
   text-align: center;
@@ -2336,24 +2325,72 @@ body.has-player .toast {
 .meaning-small b {
   font-weight: 400;
 }
-/* The countdown is a full screen: keep the last button in view on a phone. */
+/* The countdown: what to do while waiting begins on the first screen of a phone, so the record is small. */
 .launch {
   gap: 8px;
 }
+.cd-top {
+  width: 100%;
+  margin-bottom: 0;
+}
+.cd-top .icon-btn {
+  width: 44px;
+  height: 44px;
+}
 .launch .deck {
-  width: 196px;
-  height: 160px;
+  width: 142px;
+  height: 116px;
 }
 .launch .deck .record-art {
-  width: 154px;
-  height: 154px;
+  width: 112px;
+  height: 112px;
+  box-shadow: 0 0 0 1px var(--line), inset 0 0 0 9px #2a2330, inset 0 0 0 10px #3d3347, inset 0 0 0 19px #2a2330, inset 0 0 0 20px #3d3347;
+}
+.launch .deck .record-art span {
+  width: 46px;
+  height: 46px;
+  font-size: calc(21px * var(--t-big));
 }
 .launch .arm {
-  width: 46px;
-  height: 146px;
+  width: 34px;
+  height: 108px;
+}
+.launch .door-note {
+  margin: 0 0 6px;
+}
+.launch .title {
+  text-wrap: balance;
+}
+@media (max-width: 360px) {
+  .launch .title {
+    font-size: calc(27px * var(--t-big));
+  }
+}
+.cd-intro {
+  max-width: 340px;
+  margin: 4px 0;
+  font-family: "Fraunces", "Noto Naskh Arabic", Georgia, serif;
+  font-size: calc(15px * var(--t));
+  line-height: 1.45;
+  text-wrap: balance;
+}
+.btn.cd-main {
+  margin: 2px 0;
+}
+.cd-main small {
+  display: block;
+  font-size: calc(13px * var(--t));
+  font-weight: 400;
+}
+.cd-mail:not(:empty) {
+  margin-top: 12px;
 }
 .launch .clue {
-  padding: 8px;
+  margin: 8px 0;
+  padding: 10px 8px;
+}
+.launch .meaning {
+  margin-top: 14px;
 }
 
 /* ---------------- how this place works ---------------- */
@@ -2362,7 +2399,7 @@ body.has-player .toast {
   margin: 0;
   padding: 0;
   text-align: left;
-  font-family: "Fraunces", Georgia, serif;
+  font-family: "Fraunces", "Noto Naskh Arabic", Georgia, serif;
   font-size: calc(16.5px * var(--t));
   line-height: 1.5;
 }
@@ -2427,7 +2464,7 @@ body.has-player .toast {
   place-items: center;
   text-align: center;
   transform: rotate(-9deg);
-  font: 700 9.5px/1 "Gaegu", cursive;
+  font: 700 9.5px/1 "Gaegu", "Playpen Sans Arabic", cursive;
 }
 [data-theme="paper"] .postmark {
   opacity: 0.95;
@@ -2478,61 +2515,83 @@ body.has-player .toast {
 /* ---------------- while you wait ---------------- */
 .wait {
   width: 100%;
-  max-width: 340px;
-  margin-top: 4px;
+}
+.wait .section-title {
+  margin: 10px 0 8px;
+  font-size: calc(21px * var(--t-big));
+  text-align: center;
+}
+.wait-list {
+  padding: 0 14px;
 }
 .wait-row {
   display: flex;
   align-items: center;
   gap: 12px;
   width: 100%;
-  min-height: 46px;
-  padding: 8px 4px;
+  min-height: 60px;
+  padding: 11px 0;
   border: 0;
   border-bottom: 1px dotted var(--line-dotted);
   background: none;
+  color: var(--ink);
   text-align: left;
-  font-size: calc(15px * var(--t));
+  text-decoration: none;
 }
-.wait-row:last-child {
+.wait-list .wait-row:last-child {
   border-bottom: 0;
 }
-.wait-row > span:first-child {
-  width: 22px;
+.wait-mark {
+  width: 24px;
   flex: none;
   text-align: center;
   color: var(--accent-text);
-  font-size: calc(18px * var(--t));
+  font-size: calc(21px * var(--t));
 }
-.wait-row > span.gold:first-child {
-  color: var(--rose);
-}
-.wait-row > span:last-child {
+.wait-text {
+  flex: 1;
   min-width: 0;
   overflow-wrap: anywhere;
 }
-.wait-row b {
-  font-family: "Fraunces", Georgia, serif;
-  font-weight: 600;
-}
-.wait-row u {
-  color: var(--accent-text);
-  text-underline-offset: 3px;
-  margin-left: 6px;
-  font-size: calc(13.5px * var(--t));
-}
-.wait-row .met {
+.wait-text b {
   display: block;
-  font-family: "Fraunces", Georgia, serif;
-  font-style: italic;
-  font-size: calc(14px * var(--t));
+  font-family: "Fraunces", "Noto Naskh Arabic", Georgia, serif;
+  font-weight: 600;
+  font-size: calc(16.5px * var(--t));
+  line-height: 1.3;
+}
+.wait-text small {
+  display: block;
+  margin-top: 2px;
+  font-size: calc(13.5px * var(--t));
+  line-height: 1.4;
   color: var(--muted);
 }
-.wait-row .met:empty {
-  display: none;
+.wait-done {
+  color: var(--accent-text);
 }
-.wait-row.pop > .gold {
-  animation: pop 0.45s ease-out;
+.wait-go {
+  flex: none;
+  font-size: calc(20px * var(--t));
+  color: var(--muted);
+}
+.wait-row.cd-side-a {
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  background: var(--paper);
+}
+.side-a-disc {
+  flex: none;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: radial-gradient(circle, var(--accent) 0 38%, #2a2330 39%);
+  box-shadow: 0 0 0 1px var(--line);
+  font-family: "Fraunces", "Noto Naskh Arabic", Georgia, serif;
+  font-size: 14px;
+  color: #fff;
 }
 
 /* ---------------- song filters + daily songs ---------------- */
@@ -2627,7 +2686,7 @@ body.has-player .toast {
   height: 26px;
   border: 1px solid var(--line);
   border-radius: 50%;
-  font: 500 13px/1 "DM Sans", system-ui, sans-serif;
+  font: 500 13px/1 "DM Sans", "Rubik", system-ui, sans-serif;
   color: var(--muted);
 }
 [aria-pressed="true"] > .pk-n {
@@ -3063,7 +3122,7 @@ body.has-sheet.has-player .sheet {
 }
 [aria-checked="true"] > .os-tick::after {
   content: "✓";
-  font: 700 15px/1 "DM Sans", system-ui, sans-serif;
+  font: 700 15px/1 "DM Sans", "Rubik", system-ui, sans-serif;
   color: var(--accent-text);
 }
 #ds-list .none {
@@ -3191,7 +3250,7 @@ body.has-sheet.has-player .sheet {
   border-radius: 3px;
   background: var(--paper-2);
   color: var(--muted);
-  font: 400 12px/1 "Fraunces", Georgia, serif;
+  font: 400 12px/1 "Fraunces", "Noto Naskh Arabic", Georgia, serif;
   letter-spacing: 0;
   text-transform: none;
 }
@@ -3369,7 +3428,7 @@ body.has-sheet.has-player .sheet {
 }
 .why-words {
   display: block;
-  font-family: "Fraunces", Georgia, serif;
+  font-family: "Fraunces", "Noto Naskh Arabic", Georgia, serif;
   font-style: italic;
   overflow-wrap: anywhere;
 }
@@ -3440,7 +3499,7 @@ body.has-sheet.has-player .sheet {
 }
 .player-why b {
   margin-right: 5px;
-  font: 500 calc(12px * var(--t))/20px "DM Sans", sans-serif;
+  font: 500 calc(12px * var(--t))/20px "DM Sans", "Rubik", sans-serif;
   color: var(--muted);
 }
 body.has-player.has-why .screen {

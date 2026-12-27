@@ -20,9 +20,10 @@
   --glow-blue: 0 0 18px rgba(74, 168, 255, 0.55);
   --radius: 22px;
   --col: min(100% - 32px, 500px);
-  --f-display: "Fraunces", Georgia, serif;
-  --f-hand: "Gaegu", "Comic Sans MS", cursive;
-  --f-body: "DM Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  font-synthesis: weight; /* Arabic has no slanted letters */
+  --f-display: "Fraunces", "Noto Naskh Arabic", Georgia, serif;
+  --f-hand: "Gaegu", "Playpen Sans Arabic", "Comic Sans MS", cursive;
+  --f-body: "DM Sans", "Rubik", system-ui, -apple-system, "Segoe UI", sans-serif;
   --safe-b: env(safe-area-inset-bottom, 0px);
   color-scheme: dark;
 }
@@ -39,6 +40,9 @@ html {
   background: var(--bg);
 }
 
+html {
+  touch-action: pan-x pan-y; /* scrolls, never zooms */
+}
 body {
   margin: 0;
   min-height: 100svh;

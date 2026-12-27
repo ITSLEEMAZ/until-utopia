@@ -2,7 +2,7 @@
    "keep it on your Home Screen" help. Nothing personal in here (public repo). */
 import { S, onChange, launchAt, serverNow, picksFor, setSongs } from "../state.js";
 import { $, $$, esc, buzz, openSheet, reduceMotion, toast } from "../ui.js";
-import { until, dayKey, midnightOf } from "../time.js";
+import { until, dayKey, midnightOf, fmtKey } from "../time.js";
 import { queueCard, pickSongs } from "../songs.js";
 import { starSheet } from "../starsky.js";
 import { recSong } from "../recordings.js";
@@ -41,6 +41,15 @@ const turntable = (letter = "C") => `
     <svg class="arm" viewBox="0 0 60 190"><circle cx="38" cy="18" r="13" /><circle cx="38" cy="18" r="4.5" class="arm-pin" /><path d="M38 18 L38 128 L22 160" /><rect x="13" y="156" width="14" height="22" rx="2" transform="rotate(26 20 167)" /></svg>
   </div>`;
 
+const maz = () => S.p.htmlOf(S.p.mazUid);
+/* One thing to do: its name, and a line that says what it does (filled in by mountWait). */
+const waitRow = (id, mark, name) => `
+  <button class="wait-row" id="${id}">
+    <span class="wait-mark" aria-hidden="true">${mark}</span>
+    <span class="wait-text"><b>${name}</b><small id="${id}-text"></small></span>
+    <span class="wait-go" aria-hidden="true">›</span>
+  </button>`;
+
 /** The countdown. Calls onOpen() once the moment comes. Returns a stop function.
     `back` + `backLabel`: Maz is looking (a preview), or with `door`, waiting too. */
 export function mountCountdown(el, { onOpen, settings, back, backLabel = "back to the admin sheet", door = !back }) {
@@ -48,14 +57,19 @@ export function mountCountdown(el, { onOpen, settings, back, backLabel = "back t
   const clue = (n) => CLUES[Math.min(n, CLUES.length - 1)];
   const earlier = [];
   for (let n = left + 1; n < CLUES.length; n++) earlier.push(clue(n));
+  const todo = !(back && door); // Maz waiting at the door has nothing to do here
+  const opens = fmtKey(dayKey(launchAt()));
   el.innerHTML = `
     <div class="center-stack launch">
+      <header class="top cd-top">
+        <p class="eyebrow">Until Utopia<span class="door" id="cd-door" role="img" hidden></span></p>
+        <button class="icon-btn" id="cd-settings" aria-label="Settings">⚙</button>
+      </header>
       ${back ? `<button class="link small" id="cd-back">← ${esc(backLabel)}</button>` : ""}
-      <p class="eyebrow">Until Utopia<span class="door" id="cd-door" role="img" hidden></span></p>
       <div class="door-note hand" id="cd-note" hidden></div>
       <div id="cd-sky" hidden></div>
       <button class="deck-btn" id="deck" aria-label="Spin the record">${turntable()}</button>
-      <h1 class="title" id="cd-title">Side C opens in</h1>
+      <h1 class="title" id="cd-title">Our mailbox opens in</h1>
       <div class="countdown" id="cd" role="timer" aria-live="off">
         <div><b data-u="d">0</b><small>days</small></div>
         <div><b data-u="h">0</b><small>hrs</small></div>
@@ -63,30 +77,34 @@ export function mountCountdown(el, { onOpen, settings, back, backLabel = "back t
         <div><b data-u="s">0</b><small>sec</small></div>
       </div>
       <b class="last-ten" id="cd-ten" hidden></b>
+      <p class="cd-intro">A place for the two of us, with letters, songs and a sky we share. It opens at midnight, as ${esc(opens).replace(" ", "&nbsp;")} begins.${todo ? " Until then, there are a few small things to do here." : ""}</p>
+      ${canAsk() && !back ? `<button class="btn btn-primary btn-block cd-main" id="cd-bell">Let me know when it opens</button>` : ""}
+      ${canInstall() || back ? `<button class="btn ${back ? "btn-quiet" : "btn-primary"} btn-block cd-main" id="cd-install"><span>Keep it on your phone${pushReady() ? `<small>then it can let you know when it opens</small>` : ""}</span></button>` : ""}
+      ${todo ? `<section class="wait" aria-labelledby="wait-title">
+        <h2 class="section-title" id="wait-title">While you wait</h2>
+        <div class="card wait-list">
+          ${waitRow("w-star", "✦", `Send ${maz()} a star`)}
+          ${waitRow("w-line", "✎&#xFE0E;", `Leave ${maz()} a line`)}
+          ${waitRow("w-song", "♪", `Choose songs for ${esc(opens)}`)}
+          ${skyTime() && nights().length ? waitRow("w-sky", "✧", `Draw ${maz()} something`) : ""}
+        </div>
+      </section>` : ""}
       <div id="cd-mail" class="cd-mail"></div>
+      <div class="cd-song" id="cd-song"></div>
+      <section class="clue">
+        <p class="meta">a clue for today, about what's inside</p>
+        <p class="hand">${esc(clue(left))}</p>
+        ${earlier.length ? `<details class="clue-old"><summary>earlier clues</summary>${earlier.map((c) => `<p>${esc(c)}</p>`).join("")}</details>` : `<p class="muted small">a new one every midnight</p>`}
+      </section>
+      <a class="card wait-row cd-side-a" href="archive/2025/">
+        <span class="side-a-disc" aria-hidden="true">A</span>
+        <span class="wait-text"><b>Play Side A</b><small>${todo ? "Your" : "Her"} birthday record from February 2026. It's open now.</small></span>
+        <span class="wait-go" aria-hidden="true">›</span>
+      </a>
       <div class="meaning">
         <p><b>utopia</b> <i>(noun)</i></p>
         <p>a perfect place.</p>
         <p><b>until utopia</b>: everything we keep here, until we get to ours.</p>
-      </div>
-      <section class="clue">
-        <p class="meta">a clue for today</p>
-        <p class="hand">${esc(clue(left))}</p>
-        ${earlier.length ? `<details class="clue-old"><summary>earlier clues</summary>${earlier.map((c) => `<p>${esc(c)}</p>`).join("")}</details>` : `<p class="muted small">a new one every midnight</p>`}
-      </section>
-      <div class="cd-song" id="cd-song"></div>
-      ${canAsk() && !back ? `<button class="btn btn-quiet btn-block" id="cd-bell">Let me know when it opens</button>` : ""}
-      ${back && door ? "" : `<section class="wait" aria-labelledby="wait-title">
-        <p class="meta" id="wait-title">while you wait</p>
-        <button class="wait-row" id="w-song"><span aria-hidden="true">♪</span><span id="w-song-text">pick the songs it opens with</span></button>
-        <button class="wait-row" id="w-star"><span class="gold" aria-hidden="true">✦</span><span>send ${S.p.htmlOf(S.p.mazUid)} a star<small class="met" id="w-met" aria-live="polite"></small></span></button>
-        <button class="wait-row" id="w-line"><span aria-hidden="true">✎&#xFE0E;</span><span id="w-line-text"></span></button>
-        ${skyTime() && nights().length ? `<button class="wait-row" id="w-sky"><span class="gold" aria-hidden="true">✧</span><span id="w-sky-text"></span></button>` : ""}
-      </section>`}
-      <div class="launch-links">
-        <a class="link" href="archive/2025/">play Side A</a>
-        ${canInstall() || back ? `<button class="link" id="cd-install">keep it on your phone</button>` : ""}
-        <button class="link" id="cd-settings">settings</button>
       </div>
     </div>`;
 
@@ -112,7 +130,7 @@ export function mountCountdown(el, { onOpen, settings, back, backLabel = "back t
           .slice(0, 4)
           .map((l) => `<button class="mini-env" aria-label="A sealed letter"><svg viewBox="0 0 60 40" preserveAspectRatio="none" aria-hidden="true"><path d="M0 0 L30 24 L60 0" /></svg>${sealHtml(l.sealDesign || l.sealKind, 22)}</button>`)
           .join("")}</div>
-         <p class="muted small">${n === 1 ? "one letter is" : `${n} letters are`} already in the box</p>`
+         <p class="muted small">${n === 1 ? "one sealed letter is" : `${n} sealed letters are`} already in the box</p>`
       : "";
     $$(".mini-env", box).forEach(
       (b) =>
@@ -148,7 +166,7 @@ export function mountCountdown(el, { onOpen, settings, back, backLabel = "back t
     remark();
   };
   paintToday();
-  const wait = back && door ? () => {} : mountWait(el, !!back);
+  const wait = todo ? mountWait(el, !!back) : () => {};
   const off = onChange((w) => {
     if (w === "letters") paintMail();
     if (w === "profiles") again();
@@ -226,12 +244,22 @@ export function mountCountdown(el, { onOpen, settings, back, backLabel = "back t
   return stop;
 }
 
-/* Three quiet things to do before it opens: the opening song, a star, a line.
-   Returns a function to call when shared data changes. */
+/* Small things to do before it opens: a star, a line, the songs of the first day, a drawing. Each row says
+   what it does, and once it's done, what is waiting. Returns a function to call when shared data changes. */
 function mountWait(el, previewing) {
   const songBtn = $("#w-song", el);
   const starBtn = $("#w-star", el);
-  const paintMet = () => ($("#w-met", el).textContent = !previewing && metToday() ? "your stars met today" : "");
+  const opens = () => esc(fmtKey(dayKey(launchAt())));
+  /** `done`: what is there already, in front of the line about what comes next. */
+  const say = (id, html, done = "") => {
+    const box = $(`#${id}-text`, el);
+    if (box) box.innerHTML = (done ? `<span class="wait-done">${done}</span> ` : "") + html; // no box: the countdown is gone
+  };
+  const paintStar = () => {
+    const mine = !previewing && S.stars.some((x) => x.by === S.p.nenaUid && x.day === dayKey() && x.count > 0);
+    if (mine) say("w-star", "You can send another.", metToday() ? "Your stars met today." : "Yours is up there today.");
+    else say("w-star", `It means “thinking of you”. One tap sends it, and ${maz()} sees it arrive.`);
+  };
 
   let key = "";
   let opening = [];
@@ -239,10 +267,9 @@ function mountWait(el, previewing) {
     opening = songs;
     // One of his is kept as its id: the name is looked up, and comes with "song".
     let [song, ...more] = songs;
-    if (song && song.rec && !song.title) song = recSong(song.rec) || { title: "a song you picked" };
-    const box = $("#w-song-text", el);
-    if (!box) return; // the countdown is gone
-    box.innerHTML = song ? `it opens with <b><bdi>${esc(song.title)}</bdi></b>${more.length ? ` and ${more.length} more` : ""} <u>change</u>` : "pick the songs it opens with";
+    if (song && song.rec && !song.title) song = recSong(song.rec) || { title: "A song you picked" };
+    if (song) say("w-song", "Tap to change.", `<bdi>${esc(song.title)}</bdi>${more.length ? ` and ${more.length} more` : ""} will be here on ${opens()}.`);
+    else say("w-song", "Pick one or a few. They'll be here for both of you to play on the first day.");
   };
   const loadSong = async () => {
     const k = dayKey(launchAt());
@@ -257,28 +284,30 @@ function mountWait(el, previewing) {
       console.warn("opening song", e);
     }
   };
-  // Once she has left one, the row says so.
-  const paintLine = (n) => {
-    const box = $("#w-line-text", el);
-    if (box) box.innerHTML = n ? `${n > 1 ? "your lines are" : "your line is"} waiting for ${S.p.htmlOf(S.p.mazUid)}` : `leave ${S.p.htmlOf(S.p.mazUid)} a line for the first night`;
+  // Once she has left one, the row says so, and when it opens.
+  const paintLine = (days) => {
+    const n = days.length;
+    if (n) say("w-line", "Tap to change it or add another.", n > 1 ? `${n} are waiting for ${maz()}. The first opens on ${esc(fmtKey(days[0]))}.` : `Yours is waiting for ${maz()}. It opens on ${esc(fmtKey(days[0]))}.`);
+    else say("w-line", `A few words of yours. They stay shut until ${opens()}, then ${maz()} can read them.`);
   };
   const loadLine = async () => {
     if (previewing) return;
     try {
-      paintLine((await linesWaiting()).length);
+      paintLine((await linesWaiting()).map((w) => w.day));
     } catch (e) {
       console.warn("her lines", e);
     }
   };
   const paintShapes = (list) => {
-    const box = $("#w-sky-text", el);
-    const n = list.filter((s) => s.day > dayKey()).length;
-    if (box) box.innerHTML = n ? `your drawing is waiting for ${S.p.htmlOf(S.p.mazUid)}` : `draw ${S.p.htmlOf(S.p.mazUid)} something in the sky`;
+    const days = list.map((s) => s.day).filter((d) => d > dayKey()).sort();
+    const n = days.length;
+    if (n) say("w-sky", "Tap to change it or draw another.", n > 1 ? `${n} are waiting for ${maz()}. The next opens on ${esc(fmtKey(days[0]))}.` : `Yours is waiting for ${maz()}. It opens on ${esc(fmtKey(days[0]))}.`);
+    else say("w-sky", `Use your finger, then choose a night. From that midnight, ${maz()} can watch it draw itself.`);
   };
   paintShapes([]);
   if (!previewing && $("#w-sky", el)) myShapes().then(paintShapes, (e) => console.warn("shapes", e));
-  paintMet();
-  paintLine(0);
+  paintStar();
+  paintLine([]);
   loadLine();
   loadSong();
 
@@ -299,13 +328,13 @@ function mountWait(el, previewing) {
         songBtn.ariaBusy = null;
       }
       pickSongs({
-        title: "The songs it opens with",
+        title: `Songs for ${fmtKey(day)}`,
         picked,
         draft: day,
         save: async (songs) => {
           const saved = await setSongs(day, songs);
           if (saved && day === key) paintSong(songs);
-          toast(!saved ? "That didn't save. Try again when you're online." : !songs.length ? "It picks its own song now" : songs.length > 1 ? "Those are the ones it opens with" : "That's the one it opens with");
+          toast(!saved ? "That didn't save. Try again when you're online." : !songs.length ? "That day gets its song by itself" : `Saved for ${fmtKey(day)}`);
           return saved;
         },
       });
@@ -315,7 +344,8 @@ function mountWait(el, previewing) {
     if ($("#w-sky", el)) $("#w-sky", el).onclick = () => shapesSheet(paintShapes);
   }
   return (w) => {
-    if (w === "stars") paintMet();
+    if (w === "stars") paintStar();
+    if (w === "profiles") for (const x of [paintStar, loadLine]) x();
     if (w === "settings") loadSong();
     if (w === "song") paintSong();
   };

@@ -323,9 +323,9 @@ const STYLE = `
 :root{--bg:#f6efe4;--paper:#fffaf2;--line:#e3d5c2;--ink:#3a2e2a;--muted:#756055;--accent:#a83f5b;--rose:#a03c37;color-scheme:light}
 @media (prefers-color-scheme:dark){:root{--bg:#16131f;--paper:#221d2c;--line:#3a3150;--ink:#efe6d8;--muted:#a99db8;--accent:#e07a93;--rose:#ee9a8e;color-scheme:dark}}
 *{box-sizing:border-box}
-body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 "DM Sans","Segoe UI",system-ui,sans-serif;overflow-wrap:anywhere}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 "DM Sans", "Rubik","Segoe UI",system-ui,sans-serif;overflow-wrap:anywhere}
 main{max-width:640px;margin:0 auto;padding:32px 16px 80px}
-h1,h2,h3,.text,.line{font-family:"Fraunces",Georgia,"Times New Roman",serif}
+h1,h2,h3,.text,.line{font-family:"Fraunces", "Noto Naskh Arabic",Georgia,"Times New Roman",serif}
 h1{font-size:34px;line-height:1.2;margin:0 0 6px}
 h2{font-size:25px;margin:56px 0 12px}
 h3{font-size:20px;line-height:1.35;margin:0 0 4px}
@@ -356,7 +356,7 @@ nav a{padding:6px 0}
 audio{display:block;width:100%;margin-top:8px}
 .head{display:flex;gap:12px;align-items:center}
 .head>div{min-width:0;flex:1}
-.why{margin:6px 0 0;font-family:"Fraunces",Georgia,serif;font-style:italic}
+.why{margin:6px 0 0;font-family:"Fraunces", "Noto Naskh Arabic",Georgia,serif;font-style:italic}
 .pen{text-decoration:underline;text-decoration-color:#c0516e;text-decoration-thickness:2px;text-underline-offset:4px}
 @media print{.card,.row{break-inside:avoid}nav,audio{display:none}}`;
 

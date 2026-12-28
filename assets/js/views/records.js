@@ -147,7 +147,7 @@ function sky() {
       <span id="sky-first" hidden><i class="dot dot-first"></i>first night</span>
       <span id="sky-total" class="meta"></span>
     </div>
-    ${SHAPES && !skyTime() ? `<button class="btn btn-quiet btn-block sky-draw" id="sky-draw"></button>` : ""}
+    ${SHAPES ? `<button class="btn btn-quiet btn-block sky-draw" id="sky-draw"></button>${skyTime() ? `<p class="muted small">The drawings hang here once the mailbox opens.</p>` : ""}` : ""}
     <div id="sky-shapes"></div>`;
   paintStars();
   // The same without touching the sky, for a keyboard or VoiceOver.

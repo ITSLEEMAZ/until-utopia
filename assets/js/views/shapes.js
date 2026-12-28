@@ -472,9 +472,10 @@ export const shapesSheet = (changed) => {
   mountShapes($("#sh-box", s.el), { changed });
 };
 
-/** From Home and Our sky, once it's open: the board, or today's own when it's already up. */
-export const drawToday = (sent) => (mineToday() ? shapesSheet(sent) : drawOne({ sent }));
-export const drawWords = () => (mineToday() ? "your drawing is up there today" : draft().lines.length ? `go on with your drawing for ${S.p.otherHtml}` : `draw something for ${S.p.otherHtml}`);
+/** From Home and Our sky: the board, or today's own when it's already up. Before it opens (only he is
+    there then), the list with its nights. */
+export const drawToday = (sent) => (skyTime() || mineToday() ? shapesSheet(sent) : drawOne({ sent }));
+export const drawWords = () => (!skyTime() && mineToday() ? "your drawing is up there today" : draft().lines.length ? `go on with your drawing for ${S.p.otherHtml}` : `draw something for ${S.p.otherHtml}`);
 
 /* ---------------- the way to the other's ---------------- */
 
@@ -482,7 +483,7 @@ let repaint = null; // the way back that's on the screen now: midnight may have 
 /** `link`: an element for the quiet way there. `changed(drawing or null)`: tonight's, once it's watched (or
     undefined while one waits). Before it opens, a new one shows by itself once, never in the last hour.
     After, it's only said. Returns a function that repaints. */
-export function mountSky(link, { auto = () => true, changed = () => {} } = {}) {
+export function mountSky(link, { auto = () => true, changed = () => {}, card = false } = {}) {
   let list = [];
   const user = S.user;
   const before = skyTime();
@@ -503,7 +504,7 @@ export function mountSky(link, { auto = () => true, changed = () => {} } = {}) {
     const waiting = list.filter((s) => !isJoined(s));
     link.hidden = before ? !list.length : !waiting.length;
     if (!link.hidden) {
-      link.innerHTML = before
+      link.innerHTML = before && !(card && waiting.length)
         ? `<button class="link night-link"><span aria-hidden="true">✧</span> ${waiting.length ? "there's something up in the sky" : "look up again"}</button>`
         : `<button class="card sky-card"><span class="sky-card-mark" aria-hidden="true">✧</span><span><b>${S.p.otherHtml} drew you something</b><small>touch the sky to watch it</small></span></button>`;
       $("button", link).onclick = () => open(waiting[0] || list.at(-1));

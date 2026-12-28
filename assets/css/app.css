@@ -4085,3 +4085,6 @@ body.has-night {
   display: block;
   overflow-wrap: anywhere;
 }
+.draw-note {
+  margin: 8px 2px 14px;
+}

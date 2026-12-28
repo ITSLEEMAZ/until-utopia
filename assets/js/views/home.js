@@ -90,7 +90,7 @@ function paintSky() {
   skyBox = document.createElement("div");
   skyBox.dataset.key = key;
   place.append(skyBox);
-  skyPaint = mountSky(skyBox) || (() => {});
+  skyPaint = mountSky(skyBox, { card: true }) || (() => {});
 }
 function paintDraw() {
   const b = $("#draw-words", root);
@@ -263,7 +263,7 @@ function draw() {
         <span id="bday-count" class="bday-count">${bdayCount()}</span>
       </a>
     </section>
-    ${SHAPES && !skyTime() ? `<button class="card draw-card" id="draw"><span class="draw-mark" aria-hidden="true">✎&#xFE0E;</span><span id="draw-words">${drawWords()}</span></button>` : ""}
+    ${SHAPES ? `<button class="card draw-card" id="draw"><span class="draw-mark" aria-hidden="true">✎&#xFE0E;</span><span id="draw-words">${drawWords()}</span></button>${skyTime() ? `<p class="muted small draw-note">Each one opens at midnight, on the night you choose. When ${S.p.otherHtml} draws for you, it shows up here on its night.</p>` : ""}` : ""}
     <div id="light">${lightLine()}</div>
     ${
       canInstall() && !store.get("install-hidden", false)
